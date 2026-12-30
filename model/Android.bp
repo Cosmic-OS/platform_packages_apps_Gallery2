@@ -1,0 +1,63 @@
+//
+// SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+// SigLIP 2 (google/siglip2-base-patch32-256) in eight bits, which tells the gallery what is on a photo. It is under the Apache
+// License 2.0. Without it the gallery still finds photos by name, place and day.
+
+package {
+    default_applicable_licenses: ["packages_apps_Gallery_license"],
+}
+
+phony {
+    name: "GallerySearchModel",
+    product_specific: true,
+    required: [
+        "gallery_photo.tflite",
+        "gallery_words.tflite",
+        "gallery_table.bin",
+        "gallery_scales.bin",
+        "gallery_words.bin",
+    ],
+}
+
+prebuilt_etc {
+    name: "gallery_photo.tflite",
+    product_specific: true,
+    relative_install_path: "gallery",
+    src: "photo.tflite",
+    filename: "photo.tflite",
+}
+
+prebuilt_etc {
+    name: "gallery_words.tflite",
+    product_specific: true,
+    relative_install_path: "gallery",
+    src: "words.tflite",
+    filename: "words.tflite",
+}
+
+prebuilt_etc {
+    name: "gallery_table.bin",
+    product_specific: true,
+    relative_install_path: "gallery",
+    src: "table.bin",
+    filename: "table.bin",
+}
+
+prebuilt_etc {
+    name: "gallery_scales.bin",
+    product_specific: true,
+    relative_install_path: "gallery",
+    src: "scales.bin",
+    filename: "scales.bin",
+}
+
+prebuilt_etc {
+    name: "gallery_words.bin",
+    product_specific: true,
+    relative_install_path: "gallery",
+    src: "words.bin",
+    filename: "words.bin",
+}
