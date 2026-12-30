@@ -1,0 +1,121 @@
+//
+// SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+package {
+    default_applicable_licenses: ["packages_apps_Gallery_license"],
+}
+
+license {
+    name: "packages_apps_Gallery_license",
+    visibility: [":__subpackages__"],
+    license_kinds: ["SPDX-license-identifier-Apache-2.0"],
+    license_text: ["LICENSE"],
+}
+
+java_plugin {
+    name: "Gallery_hilt-worker-plugin",
+    processor_class: "androidx.hilt.AndroidXHiltProcessor",
+    static_libs: ["androidx.hilt_hilt-compiler"],
+    generates_api: true,
+}
+
+android_app {
+    name: "Gallery",
+    srcs: ["src/**/*.kt"],
+    resource_dirs: ["res"],
+    sdk_version: "system_current",
+    product_specific: true,
+    use_embedded_native_libs: true,
+    overrides: [
+        "Gallery2",
+        "Glimpse",
+    ],
+    required: [
+        "GalleryFrameworksBaseOverlay",
+        "GallerySearchModel",
+        "initial-package-stopped-states-com.cosmic.gallery",
+        "preinstalled-packages-com.cosmic.gallery",
+    ],
+    jni_libs: ["libtensorflowlite_jni"],
+    static_libs: [
+        "//frameworks/libs/systemui:cosmiclib",
+        "//frameworks/libs/systemui:cosmicpageslib",
+        "Gallery_media3-exoplayer",
+        "Gallery_zoomimage-compose-glide",
+        "androidx.activity_activity-compose",
+        "androidx.annotation_annotation",
+        "androidx.compose.animation_animation",
+        "androidx.compose.foundation_foundation",
+        "androidx.compose.material3_material3",
+        "androidx.compose.material_material-icons-extended",
+        "androidx.compose.runtime_runtime",
+        "androidx.compose.ui_ui",
+        "androidx.core_core-ktx",
+        "androidx.datastore_datastore-preferences",
+        "androidx.exifinterface_exifinterface",
+        "androidx.hilt_hilt-common",
+        "androidx.hilt_hilt-lifecycle-viewmodel-compose",
+        "androidx.hilt_hilt-work",
+        "androidx.lifecycle_lifecycle-process",
+        "androidx.lifecycle_lifecycle-runtime-compose",
+        "androidx.lifecycle_lifecycle-viewmodel-compose",
+        "androidx.navigation_navigation-compose",
+        "androidx.room_room-ktx",
+        "androidx.room_room-runtime",
+        "androidx.work_work-runtime",
+        "glide-annotation-and-compiler-prebuilt",
+        "glide-compose-prebuilt",
+        "glide-disklrucache-prebuilt",
+        "glide-gifdecoder-prebuilt",
+        "glide-ktx-prebuilt",
+        "glide-prebuilt",
+        "hilt_android",
+        "kotlin-parcelize-runtime",
+        "kotlinx-coroutines-android",
+        "kotlinx_serialization_core",
+        "kotlinx_serialization_json",
+        "okio-lib",
+        "tensorflowlite_java",
+    ],
+    plugins: [
+        "Gallery_hilt-worker-plugin",
+        "androidx.room_room-compiler-plugin",
+        "glide-annotation-processor",
+    ],
+    kotlin_plugins: [
+        "kotlin-parcelize-compiler-plugin",
+        "kotlin-serialize-compiler-plugin",
+    ],
+    kotlincflags: [
+        "-Xjvm-default=all",
+        "-opt-in=androidx.compose.animation.ExperimentalSharedTransitionApi",
+        "-opt-in=androidx.compose.foundation.ExperimentalFoundationApi",
+        "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
+        "-opt-in=com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi",
+        "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
+        "-opt-in=kotlinx.coroutines.FlowPreview",
+    ],
+    optimize: {
+        optimize: true,
+        shrink_resources: true,
+        proguard_flags_files: ["proguard.flags"],
+    },
+}
+
+prebuilt_etc {
+    name: "initial-package-stopped-states-com.cosmic.gallery",
+    product_specific: true,
+    sub_dir: "sysconfig",
+    src: "etc/initial-package-stopped-states-com.cosmic.gallery.xml",
+    filename_from_src: true,
+}
+
+prebuilt_etc {
+    name: "preinstalled-packages-com.cosmic.gallery",
+    product_specific: true,
+    sub_dir: "sysconfig",
+    src: "etc/preinstalled-packages-com.cosmic.gallery.xml",
+    filename_from_src: true,
+}

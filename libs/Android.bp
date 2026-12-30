@@ -1,0 +1,164 @@
+//
+// SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+// Libraries that the tree doesn't have, as they are published on Maven Central. All are under the Apache License 2.0.
+
+package {
+    default_applicable_licenses: ["packages_apps_Gallery_license"],
+}
+
+java_import {
+    name: "Gallery_kotlinx-collections-immutable",
+    jars: ["kotlinx-collections-immutable-jvm-0.3.8.jar"],
+    sdk_version: "current",
+    static_libs: ["kotlin-stdlib"],
+}
+
+android_library_import {
+    name: "Gallery_accompanist-drawablepainter",
+    aars: ["accompanist-drawablepainter-0.37.3.aar"],
+    sdk_version: "current",
+    static_libs: [
+        "androidx.compose.ui_ui",
+        "kotlin-stdlib",
+        "kotlinx-coroutines-android",
+    ],
+}
+
+android_library_import {
+    name: "Gallery_media3-common",
+    aars: ["media3-common-1.10.0.aar"],
+    sdk_version: "current",
+    static_libs: [
+        "androidx.annotation_annotation",
+        "androidx.annotation_annotation-experimental",
+        "guava",
+    ],
+}
+
+android_library_import {
+    name: "Gallery_media3-container",
+    aars: ["media3-container-1.10.0.aar"],
+    sdk_version: "current",
+    static_libs: [
+        "Gallery_media3-common",
+        "androidx.annotation_annotation",
+    ],
+}
+
+android_library_import {
+    name: "Gallery_media3-database",
+    aars: ["media3-database-1.10.0.aar"],
+    sdk_version: "current",
+    static_libs: [
+        "Gallery_media3-common",
+        "androidx.annotation_annotation",
+    ],
+}
+
+android_library_import {
+    name: "Gallery_media3-datasource",
+    aars: ["media3-datasource-1.10.0.aar"],
+    sdk_version: "current",
+    static_libs: [
+        "Gallery_media3-common",
+        "Gallery_media3-database",
+        "androidx.annotation_annotation",
+        "androidx.exifinterface_exifinterface",
+    ],
+}
+
+android_library_import {
+    name: "Gallery_media3-decoder",
+    aars: ["media3-decoder-1.10.0.aar"],
+    sdk_version: "current",
+    static_libs: [
+        "Gallery_media3-common",
+        "androidx.annotation_annotation",
+    ],
+}
+
+android_library_import {
+    name: "Gallery_media3-exoplayer",
+    aars: ["media3-exoplayer-1.10.0.aar"],
+    sdk_version: "current",
+    static_libs: [
+        "Gallery_media3-common",
+        "Gallery_media3-container",
+        "Gallery_media3-database",
+        "Gallery_media3-datasource",
+        "Gallery_media3-decoder",
+        "Gallery_media3-extractor",
+        "androidx.annotation_annotation",
+        "androidx.exifinterface_exifinterface",
+        "kotlin-stdlib",
+    ],
+}
+
+android_library_import {
+    name: "Gallery_media3-extractor",
+    aars: ["media3-extractor-1.10.0.aar"],
+    sdk_version: "current",
+    static_libs: [
+        "Gallery_media3-common",
+        "Gallery_media3-container",
+        "Gallery_media3-decoder",
+        "androidx.annotation_annotation",
+    ],
+}
+
+android_library_import {
+    name: "Gallery_zoomimage-core",
+    aars: ["zoomimage-core-android-1.4.0.aar"],
+    sdk_version: "current",
+    static_libs: [
+        "androidx.exifinterface_exifinterface",
+        "androidx.lifecycle_lifecycle-common",
+        "kotlin-stdlib",
+        "kotlinx-coroutines-android",
+        "okio-lib",
+    ],
+}
+
+android_library_import {
+    name: "Gallery_zoomimage-core-glide",
+    aars: ["zoomimage-core-glide-1.4.0.aar"],
+    sdk_version: "current",
+    static_libs: [
+        "Gallery_zoomimage-core",
+        "glide-prebuilt",
+        "kotlin-stdlib",
+    ],
+}
+
+android_library_import {
+    name: "Gallery_zoomimage-compose",
+    aars: ["zoomimage-compose-android-1.4.0.aar"],
+    sdk_version: "current",
+    static_libs: [
+        "Gallery_kotlinx-collections-immutable",
+        "Gallery_zoomimage-core",
+        "androidx.compose.foundation_foundation",
+        "androidx.compose.runtime_runtime",
+        "androidx.compose.ui_ui",
+        "androidx.compose.ui_ui-util",
+        "androidx.lifecycle_lifecycle-runtime-compose",
+        "kotlin-stdlib",
+    ],
+}
+
+android_library_import {
+    name: "Gallery_zoomimage-compose-glide",
+    aars: ["zoomimage-compose-glide-1.4.0.aar"],
+    sdk_version: "current",
+    static_libs: [
+        "Gallery_accompanist-drawablepainter",
+        "Gallery_kotlinx-collections-immutable",
+        "Gallery_zoomimage-compose",
+        "Gallery_zoomimage-core-glide",
+        "glide-ktx-prebuilt",
+        "kotlin-stdlib",
+    ],
+}

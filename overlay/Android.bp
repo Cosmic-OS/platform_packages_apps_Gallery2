@@ -1,0 +1,13 @@
+//
+// SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+package {
+    default_applicable_licenses: ["packages_apps_Gallery_license"],
+}
+
+runtime_resource_overlay {
+    name: "GalleryFrameworksBaseOverlay",
+    product_specific: true,
+}
