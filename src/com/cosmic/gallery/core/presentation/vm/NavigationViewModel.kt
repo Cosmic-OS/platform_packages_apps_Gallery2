@@ -1,62 +1,44 @@
+/*
+ * SPDX-FileCopyrightText: 2023-2026 IacobIacob01
+ * SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 package com.cosmic.gallery.core.presentation.vm
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cosmic.gallery.core.MediaDistributor
-import com.cosmic.gallery.feature_node.domain.model.AlbumState
-import com.cosmic.gallery.feature_node.domain.model.MediaMetadataState
+import com.cosmic.gallery.feature_node.domain.model.Media
 import com.cosmic.gallery.feature_node.domain.model.MediaState
-import com.cosmic.gallery.feature_node.domain.model.VaultState
+import com.cosmic.gallery.feature_node.presentation.util.Screen
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.SharingStarted.Companion.Eagerly
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 
+/** Holds what the pages show, so that going from one to another doesn't load it again. */
 @HiltViewModel
-class NavigationViewModel @Inject constructor(
-    private val distributor: MediaDistributor
-): ViewModel() {
+class NavigationViewModel @Inject constructor(private val distributor: MediaDistributor) : ViewModel() {
 
-    val albumsState = distributor.albumsFlow.stateIn(
-        viewModelScope, Eagerly, AlbumState()
-    )
+    val albumsState = distributor.albumsFlow
+    val timelineMediaState = distributor.timelineMediaFlow
+    val trashedMediaState = distributor.trashMediaFlow
+    val favoriteMediaState = distributor.favoritesMediaFlow
 
-    val trashedMediaState = distributor.trashMediaFlow.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(), MediaState()
-    )
+    private val opened = HashMap<String, StateFlow<MediaState<Media.UriMedia>>>()
 
-    val favoriteMediaState = distributor.favoritesMediaFlow.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(), MediaState()
-    )
+    fun album(id: Long) = opened.getOrPut("album/$id") { distributor.albumTimelineMediaFlow(id) }
 
-    val allAlbumsMediaState = distributor.albumsTimelinesMediaFlow.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap()
-    )
+    fun place(city: String, country: String) = opened.getOrPut("place/$city/$country") { distributor.locationBasedMedia(city, country).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MediaState()) }
 
-    val timelineMediaState = distributor.timelineMediaFlow.stateIn(
-        viewModelScope, Eagerly, MediaState()
-    )
-
-    val metadataState = distributor.metadataFlow.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5_000), MediaMetadataState()
-    )
-
-    val vaultState = distributor.vaultsMediaFlow.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(), VaultState()
-    )
-
-    fun updateGroupByMonth(value: Boolean) {
-        viewModelScope.launch {
-            distributor.groupByMonth = value
-        }
+    /** The photos of the page that is called [name]. */
+    fun from(name: String): StateFlow<MediaState<Media.UriMedia>> = when {
+        name == Screen.FAVORITES -> favoriteMediaState
+        name == Screen.TRASH -> trashedMediaState
+        name.startsWith("album/") -> album(name.substringAfter('/').toLongOrNull() ?: -1)
+        name.startsWith("place/") -> name.split('/', limit = 3).let { place(it[1], it.getOrElse(2) { "" }) }
+        else -> timelineMediaState
     }
-
-    fun updatePermissionGranted(permissionState: Boolean) {
-        viewModelScope.launch {
-            distributor.hasPermission.tryEmit(permissionState)
-        }
-    }
-
 }

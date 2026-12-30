@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: 2023-2026 IacobIacob01
+ * SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
  * SPDX-License-Identifier: Apache-2.0
  */
 
@@ -7,109 +8,43 @@ package com.cosmic.gallery
 
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
+import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.work.Configuration
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import app.cosmic.pages.CosmicPages
+import app.cosmic.pages.PageBook
 import com.cosmic.gallery.core.MediaDistributor
-import com.cosmic.gallery.core.decoder.supportHeifDecoder
-import com.cosmic.gallery.core.decoder.supportJxlDecoder
-import com.cosmic.gallery.core.decoder.supportVaultDecoder
-import com.cosmic.gallery.core.decoder.supportVideoFrame2
-import com.cosmic.gallery.core.workers.MetadataCollectionWorker
-import com.cosmic.gallery.core.workers.TempVaultCleanupWorker
-import com.cosmic.gallery.feature_node.domain.repository.MediaRepository
-import com.github.panpf.sketch.PlatformContext
-import com.github.panpf.sketch.SingletonSketch
-import com.github.panpf.sketch.Sketch
-import com.github.panpf.sketch.cache.DiskCache
-import com.github.panpf.sketch.cache.MemoryCache
-import com.github.panpf.sketch.decode.supportAnimatedHeif
-import com.github.panpf.sketch.decode.supportAnimatedWebp
-import com.github.panpf.sketch.decode.supportGif
-import com.github.panpf.sketch.decode.supportSvg
-import com.github.panpf.sketch.request.ImageOptions
-import com.github.panpf.sketch.request.saveCellularTraffic
-import com.github.panpf.sketch.request.supportPauseLoadWhenScrolling
-import com.github.panpf.sketch.resize.Precision
-import com.github.panpf.sketch.util.appCacheDirectory
+import com.cosmic.gallery.core.maySeePhotos
+import com.cosmic.gallery.core.workers.readNewPhotos
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
-import okio.FileSystem
 import javax.inject.Inject
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
-@HiltAndroidApp
-class GalleryApp : Application(), SingletonSketch.Factory, Configuration.Provider {
+@HiltAndroidApp(Application::class)
+class GalleryApp : Hilt_GalleryApp(), Configuration.Provider {
 
-    override fun createSketch(context: PlatformContext): Sketch = Sketch.Builder(this).apply {
-        components {
-            supportPauseLoadWhenScrolling()
-            supportSvg()
-            supportGif()
-            supportVideoFrame2()
-            supportAnimatedWebp()
-            supportAnimatedHeif()
-            supportHeifDecoder()
-            supportJxlDecoder()
-            supportVaultDecoder()
-        }
-        val diskCache = DiskCache.Builder(context, FileSystem.SYSTEM)
-            .directory(context.appCacheDirectory())
-            .maxSize(150 * 1024 * 1024).build()
+    @Inject lateinit var workerFactory: HiltWorkerFactory
 
-        memoryCache {
-            MemoryCache.Builder(context)
-                .maxSizePercent(0.70)
-                .build()
-        }
+    @Inject lateinit var workManager: Lazy<WorkManager>
 
-        decodeParallelismLimited(maxOf(2, Runtime.getRuntime().availableProcessors().coerceAtMost(6)))
-
-        resultCache(diskCache)
-        downloadCache(diskCache)
-
-        globalImageOptions(
-            ImageOptions {
-                crossfade(false)
-                precision(Precision.LESS_PIXELS)
-                saveCellularTraffic(false)
-            }
-        )
-    }.build()
-
-    @Inject
-    lateinit var workerFactory: HiltWorkerFactory
+    @Inject lateinit var distributor: MediaDistributor
 
     override val workManagerConfiguration: Configuration
-        get() = Configuration.Builder()
-            .setWorkerFactory(workerFactory)
-            .build()
-
-    @Inject
-    lateinit var workManager: WorkManager
-
-    @Inject
-    lateinit var repository: MediaRepository
-
-    @Inject
-    lateinit var mediaDistributor: MediaDistributor
-
+        get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
     override fun onCreate() {
-        // Isolated-process services inherit this Application class but must NOT
-        // run Hilt injection (WorkManager/JobScheduler are unavailable there).
-        if (getProcessName() != packageName) return
-
         super.onCreate()
-
-        workManager.enqueueUniqueWork(
-            uniqueWorkName = "MetadataCollection",
-            existingWorkPolicy = ExistingWorkPolicy.APPEND_OR_REPLACE,
-            request = OneTimeWorkRequestBuilder<MetadataCollectionWorker>()
-                .build()
-        )
-
-        // Schedule periodic cleanup of stale decrypted temp files.
-        TempVaultCleanupWorker.schedule(workManager)
+        CosmicPages.install(this, object : PageBook {})
+        distributor.hasPermission.value = maySeePhotos()
+        // New photos are read as they come, but not each on its own.
+        ProcessLifecycleOwner.get().lifecycleScope.launch {
+            distributor.everything.filter { it.isNotEmpty() }.map { all -> all.size to all.maxOf { it.timestamp } }.distinctUntilChanged().debounce(3_000).collect { workManager.get().readNewPhotos() }
+        }
     }
-
 }

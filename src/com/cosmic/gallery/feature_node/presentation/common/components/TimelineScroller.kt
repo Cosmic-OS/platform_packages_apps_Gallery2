@@ -1,180 +1,104 @@
+/*
+ * SPDX-FileCopyrightText: 2023-2026 IacobIacob01
+ * SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 package com.cosmic.gallery.feature_node.presentation.common.components
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
-import com.cosmic.gallery.R
-import com.cosmic.gallery.core.Constants.Animation.enterAnimation
-import com.cosmic.gallery.core.Constants.Animation.exitAnimation
-import com.cosmic.gallery.core.Settings.Misc.rememberDefaultDateFormat
-import com.cosmic.gallery.core.Settings.Misc.rememberExtendedDateFormat
-import com.cosmic.gallery.core.Settings.Misc.rememberWeeklyDateFormat
+import app.cosmic.glass.GlassKind
 import com.cosmic.gallery.feature_node.domain.model.Media
 import com.cosmic.gallery.feature_node.domain.model.MediaItem
-import com.cosmic.gallery.feature_node.presentation.mediaview.rememberedDerivedState
-import com.cosmic.gallery.feature_node.presentation.util.getDate
-import my.nanihadesuka.compose.InternalLazyVerticalGridScrollbar
-import my.nanihadesuka.compose.ScrollbarLayoutSide
-import my.nanihadesuka.compose.ScrollbarSelectionActionable
-import my.nanihadesuka.compose.ScrollbarSelectionMode
-import my.nanihadesuka.compose.ScrollbarSettings
+import com.cosmic.gallery.ui.glass.Floating
+import com.cosmic.gallery.ui.glass.pane
+import com.cosmic.gallery.ui.theme.OnGlass
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
+/** Goes through years of photos with one move of a thumb, and tells the day that it passes. */
 @Composable
-fun <T : Media> rememberScrollbarSettings(
-    headers: SnapshotStateList<MediaItem.Header<T>>,
-): ScrollbarSettings {
-    val enabled by remember(headers) { derivedStateOf { headers.size > 3 } }
-    return remember(headers, enabled) {
-        ScrollbarSettings.Default.copy(
-            enabled = enabled,
-            side = ScrollbarLayoutSide.End,
-            selectionMode = ScrollbarSelectionMode.Thumb,
-            selectionActionable = ScrollbarSelectionActionable.WhenVisible,
-            scrollbarPadding = 0.dp,
-            thumbThickness = 24.dp,
-            thumbUnselectedColor = Color.Transparent,
-            thumbSelectedColor = Color.Transparent,
-            hideDisplacement = 0.dp
-        )
+fun <T : Media> BoxScope.TimelineScroller(state: LazyGridState, items: List<MediaItem<T>>, modifier: Modifier = Modifier) {
+    if (items.count { it is MediaItem.Header } < 4) return
+    val scope = rememberCoroutineScope()
+    var height by remember { mutableIntStateOf(1) }
+    var isHeld by remember { mutableStateOf(false) }
+    var held by remember { mutableFloatStateOf(0f) }
+    val knob = with(LocalDensity.current) { 52.dp.toPx() }
+    val share by remember(items) {
+        derivedStateOf {
+            val seen = state.layoutInfo.visibleItemsInfo.size
+            (state.firstVisibleItemIndex / (state.layoutInfo.totalItemsCount - seen).coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+        }
     }
-}
-
-@Composable
-fun <T : Media> TimelineScroller(
-    state: LazyGridState,
-    modifier: Modifier = Modifier,
-    mappedData: SnapshotStateList<MediaItem<T>>,
-    headers: SnapshotStateList<MediaItem.Header<T>>,
-    settings: ScrollbarSettings = rememberScrollbarSettings(headers),
-    content: @Composable () -> Unit
-) {
-    if (!settings.enabled) content()
-    else Box {
-        content()
-        InternalLazyVerticalGridScrollbar(
-            state = state,
-            settings = settings,
-            modifier = modifier,
-            indicatorContent = { index, isSelected ->
-                val stringToday = stringResource(R.string.header_today)
-                val stringYesterday = stringResource(R.string.header_yesterday)
-                val defaultDateFormat by rememberDefaultDateFormat()
-                val weeklyDateFormat by rememberWeeklyDateFormat()
-                val extendedDateFormat by rememberExtendedDateFormat()
-
-                val firstItemIndexOnScreen by rememberedDerivedState {
-                    state.firstVisibleItemIndex
-                }
-
-                // Nearest previous (or if none, next) header lookup.
-                val currentDate by rememberedDerivedState(mappedData, firstItemIndexOnScreen) {
-                    // 1. Try walk backwards to find the most recent header.
-                    var i = firstItemIndexOnScreen
-                    while (i >= 0) {
-                        when (val item = mappedData.getOrNull(i)) {
-                            is MediaItem.Header<*> -> return@rememberedDerivedState item.text
-                            else -> { /* Ignore other item types. */ }
-                        }
-                        i--
-                    }
-                    // 2. If no previous header, search forward (rare edge case).
-                    var j = firstItemIndexOnScreen + 1
-                    while (j < mappedData.size) {
-                        when (val item = mappedData.getOrNull(j)) {
-                            is MediaItem.Header<*> -> return@rememberedDerivedState item.text
-                            else -> { /* Ignore other item types. */ }
-                        }
-                        j++
-                    }
-                    // 3. Fallback: format the first visible media item if present.
-                    val fallback = mappedData.getOrNull(firstItemIndexOnScreen)
-                    when (fallback) {
-                        is MediaItem.MediaViewItem -> fallback.media.timestamp.getDate(
-                            format = defaultDateFormat,
-                            weeklyFormat = weeklyDateFormat,
-                            extendedFormat = extendedDateFormat,
-                            stringToday = stringToday,
-                            stringYesterday = stringYesterday
-                        )
-                        is MediaItem.Header<*> -> fallback.text
-                        else -> null
-                    }
-                }
-                val isScrolling by rememberedDerivedState(state) { state.isScrollInProgress }
-                val offset by animateDpAsState(
-                    targetValue = if (isScrolling || isSelected) 24.dp else 72.dp,
-                    label = "thumbOffset"
-                )
+    val day by remember(items) {
+        derivedStateOf { (state.firstVisibleItemIndex.coerceAtMost(items.lastIndex) downTo 0).firstNotNullOfOrNull { (items[it] as? MediaItem.Header)?.text }.orEmpty() }
+    }
+    // It stays a while after the last move, so that a thumb can get hold of it.
+    val shown by animateFloatAsState(if (state.isScrollInProgress || isHeld) 1f else 0f, tween(if (state.isScrollInProgress || isHeld) 160 else 500, if (state.isScrollInProgress || isHeld) 0 else 900), label = "shown")
+    val drag = rememberDraggableState { by ->
+        held = (held + by / (height - knob).coerceAtLeast(1f)).coerceIn(0f, 1f)
+        scope.launch { state.scrollToItem((held * state.layoutInfo.totalItemsCount).toInt().coerceIn(0, items.lastIndex)) }
+    }
+    Box(modifier.align(Alignment.CenterEnd).fillMaxHeight().onSizeChanged { height = it.height }.clearAndSetSemantics {}) {
+        if (shown > 0.01f) Floating {
+            OnGlass {
                 Row(
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(offset.roundToPx(), 0)
-                        }
-                        .zIndex(5f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    Modifier.offset { IntOffset(0, ((if (isHeld) held else share) * (height - knob)).roundToInt()) }.graphicsLayer {
+                        alpha = shown
+                        translationX = (1 - shown) * 40.dp.toPx()
+                    },
+                    Arrangement.spacedBy(12.dp),
+                    Alignment.CenterVertically,
                 ) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = !currentDate.isNullOrEmpty() && isSelected,
-                        enter = enterAnimation(250),
-                        exit = exitAnimation(1000)
-                    ) {
-                        Text(
-                            text = currentDate.toString(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier
-                                .background(
-                                    color = MaterialTheme.colorScheme.primary,
-                                    shape = RoundedCornerShape(100)
-                                )
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
+                    AnimatedVisibility(isHeld, enter = fadeIn(), exit = fadeOut()) {
+                        Text(day, Modifier.pane(20.dp, GlassKind.SHEET).padding(horizontal = 16.dp, vertical = 9.dp), style = MaterialTheme.typography.titleMedium)
                     }
                     Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .background(
-                                color = MaterialTheme.colorScheme.tertiary,
-                                shape = RoundedCornerShape(
-                                    topStartPercent = 100,
-                                    bottomStartPercent = 100
-                                )
-                            )
-                            .padding(vertical = 2.5.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_scroll_arrow),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onTertiary
-                        )
-                    }
+                        Modifier.padding(end = 6.dp).size(34.dp, 52.dp).pane(17.dp, GlassKind.CHIP)
+                            .draggable(drag, Orientation.Vertical, startDragImmediately = true, onDragStarted = { held = share; isHeld = true }, onDragStopped = { isHeld = false }),
+                        Alignment.Center,
+                    ) { Icon(Icons.Rounded.UnfoldMore, null, Modifier.size(20.dp)) }
                 }
             }
-        )
+        }
     }
 }

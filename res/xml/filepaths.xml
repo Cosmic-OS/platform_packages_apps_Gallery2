@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
 <paths>
-    <cache-path name="shared_files" path="." />
-    <files-path name="decrypted_media" path="." />
+    <!-- Photos that another app named by their path, to hand them on -->
+    <root-path name="storage" path="storage/" />
 </paths>

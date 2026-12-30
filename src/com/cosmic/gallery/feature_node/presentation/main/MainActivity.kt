@@ -1,194 +1,91 @@
 /*
  * SPDX-FileCopyrightText: 2023-2026 IacobIacob01
+ * SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
  * SPDX-License-Identifier: Apache-2.0
  */
 
 package com.cosmic.gallery.feature_node.presentation.main
 
-import android.graphics.Color
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.SystemBarStyle
+import android.widget.Gallery
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.cosmic.gallery.core.GalleryPage
 import com.cosmic.gallery.core.MediaDistributor
-import com.cosmic.gallery.core.MediaHandler
 import com.cosmic.gallery.core.MediaSelector
-import com.cosmic.gallery.core.Settings.Misc.getSecureMode
-import com.cosmic.gallery.core.Settings.Misc.rememberAllowBlur
-import com.cosmic.gallery.core.Settings.Misc.rememberForceTheme
-import com.cosmic.gallery.core.Settings.Misc.rememberIsDarkMode
-import com.cosmic.gallery.core.presentation.components.AppBarContainer
-import com.cosmic.gallery.core.presentation.components.NavigationComp
-import com.cosmic.gallery.core.util.SetupMediaProviders
-import com.cosmic.gallery.feature_node.domain.model.UIEvent
+import com.cosmic.gallery.core.Settings
 import com.cosmic.gallery.feature_node.domain.repository.MediaRepository
-import com.cosmic.gallery.feature_node.domain.util.EventHandler
-import com.cosmic.gallery.feature_node.presentation.util.LocalHazeState
-import com.cosmic.gallery.feature_node.presentation.util.toggleOrientation
-import com.cosmic.gallery.ui.theme.GalleryTheme
+import com.cosmic.gallery.feature_node.presentation.common.WithPhotos
+import com.cosmic.gallery.ui.glass.Pages
+import com.cosmic.gallery.vault.VaultWork
 import dagger.hilt.android.AndroidEntryPoint
-import dev.chrisbanes.haze.LocalHazeStyle
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
-import dev.chrisbanes.haze.rememberHazeState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
-@AndroidEntryPoint
-class MainActivity : AppCompatActivity() {
+@AndroidEntryPoint(ComponentActivity::class)
+class MainActivity : Hilt_MainActivity() {
 
-    @Inject
-    lateinit var eventHandler: EventHandler
-    @Inject
-    lateinit var repository: MediaRepository
-    @Inject
-    lateinit var mediaDistributor: MediaDistributor
-    @Inject
-    lateinit var mediaHandler: MediaHandler
-    @Inject
-    lateinit var mediaSelector: MediaSelector
+    @Inject lateinit var repository: MediaRepository
 
-    @OptIn(ExperimentalHazeMaterialsApi::class)
+    @Inject lateinit var distributor: MediaDistributor
+
+    @Inject lateinit var selector: MediaSelector
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        enforceSecureFlag()
         enableEdgeToEdge()
-        setContent {
-            GalleryTheme {
-                val allowBlur by rememberAllowBlur()
-                val hazeState = rememberHazeState(
-                    blurEnabled = allowBlur
-                )
-                val navController = rememberNavController()
-                val isScrolling = remember { mutableStateOf(false) }
-                val bottomBarState = rememberSaveable { mutableStateOf(true) }
-                val systemBarFollowThemeState = rememberSaveable { mutableStateOf(true) }
-                val forcedTheme by rememberForceTheme()
-                val localDarkTheme by rememberIsDarkMode()
-                val systemDarkTheme = isSystemInDarkTheme()
-                val darkTheme by remember(forcedTheme, localDarkTheme, systemDarkTheme) {
-                    mutableStateOf(if (forcedTheme) localDarkTheme else systemDarkTheme)
-                }
-                LaunchedEffect(eventHandler, navController) {
-                    eventHandler.navigateAction = {
-                        navController.navigate(it) {
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }
-                    eventHandler.toggleNavigationBarAction = { isVisible ->
-                        bottomBarState.value = isVisible
-                    }
-                    eventHandler.navigateUpAction = navController::navigateUp
-                    eventHandler.setFollowThemeAction = { followTheme ->
-                        systemBarFollowThemeState.value = followTheme
-                    }
-                }
-                LaunchedEffect(eventHandler) {
-                    withContext(Dispatchers.Main.immediate) {
-                        eventHandler.updaterFlow.collectLatest { event ->
-                            when (event) {
-                                UIEvent.UpdateDatabase -> {
-                                    delay(1000L)
-                                    repository.updateInternalDatabase()
-                                }
-
-                                UIEvent.NavigationUpEvent -> eventHandler.navigateUpAction()
-                                is UIEvent.NavigationRouteEvent -> eventHandler.navigateAction(event.route)
-                                is UIEvent.ToggleNavigationBarEvent -> eventHandler.toggleNavigationBarAction(
-                                    event.isVisible
-                                )
-
-                                is UIEvent.SetFollowThemeEvent -> eventHandler.setFollowThemeAction(
-                                    event.followTheme
-                                )
-                            }
-                        }
-                    }
-                }
-                LaunchedEffect(darkTheme, systemBarFollowThemeState.value) {
-                    enableEdgeToEdge(
-                        statusBarStyle = SystemBarStyle.auto(
-                            Color.TRANSPARENT,
-                            Color.TRANSPARENT,
-                        ) { darkTheme || !systemBarFollowThemeState.value },
-                        navigationBarStyle = SystemBarStyle.auto(
-                            Color.TRANSPARENT,
-                            Color.TRANSPARENT,
-                        ) { darkTheme || !systemBarFollowThemeState.value }
-                    )
-                }
-                CompositionLocalProvider(
-                    LocalHazeState provides hazeState,
-                    LocalHazeStyle provides HazeMaterials.regular(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    )
-                ) {
-                    SetupMediaProviders(
-                        eventHandler = eventHandler,
-                        mediaDistributor = mediaDistributor,
-                        mediaHandler = mediaHandler,
-                        mediaSelector = mediaSelector
-                    ) {
-                        Scaffold(
-                            modifier = Modifier.fillMaxSize(),
-                            content = { paddingValues ->
-                                AppBarContainer(
-                                    navController = navController,
-                                    paddingValues = paddingValues,
-                                    bottomBarState = bottomBarState.value,
-                                    isScrolling = isScrolling.value
-                                ) {
-                                    NavigationComp(
-                                        navController = navController,
-                                        paddingValues = paddingValues,
-                                        bottomBarState = bottomBarState,
-                                        systemBarFollowThemeState = systemBarFollowThemeState,
-                                        toggleRotate = ::toggleOrientation,
-                                        isScrolling = isScrolling
-                                    )
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    private fun enforceSecureFlag() {
+        window.isNavigationBarContrastEnforced = false
         lifecycleScope.launch {
-            getSecureMode(this@MainActivity).collectLatest { enabled ->
-                if (enabled) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                } else {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                }
+            Settings.Misc.getSecureMode(this@MainActivity).collect { window.setFlags(if (it) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE) }
+        }
+        setContent {
+            GalleryPage(repository, distributor, selector) {
+                Pages { WithPhotos { Gallery() } }
             }
         }
     }
 
+    @Composable
+    private fun Gallery() {
+        val navController = rememberNavController()
+        val entry by navController.currentBackStackEntryAsState()
+        val route = entry?.destination?.route
+        val isScrolling = remember { mutableStateOf(false) }
+        val isSelecting by selector.isSelectionActive.collectAsStateWithLifecycle()
+        Box(Modifier.fillMaxSize()) {
+            Navigation(navController, WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Vertical).asPaddingValues(), isScrolling)
+            AnimatedVisibility(
+                route in MAIN_PAGES && !isSelecting,
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                enter = fadeIn() + slideInVertically { it },
+                exit = fadeOut() + slideOutVertically { it },
+            ) { TabBar(route) { navController.open(it) } }
+            VaultWork(Modifier.align(Alignment.TopCenter))
+        }
+    }
 }

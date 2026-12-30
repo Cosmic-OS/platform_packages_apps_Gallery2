@@ -7,8 +7,6 @@ package com.cosmic.gallery.feature_node.domain.model
 import android.net.Uri
 import android.os.Parcelable
 import androidx.compose.runtime.Stable
-import androidx.compose.ui.text.intl.Locale
-import androidx.compose.ui.text.toLowerCase
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
 
@@ -40,7 +38,7 @@ data class Album(
     @IgnoredOnParcel
     @Stable
     val isOnSdcard: Boolean =
-        volume.toLowerCase(Locale.current).matches(SD_CARD_REGEX)
+        volume.lowercase().matches(SD_CARD_REGEX)
 
     companion object {
         private val SD_CARD_REGEX = ".*[0-9a-f]{4}-[0-9a-f]{4}".toRegex()

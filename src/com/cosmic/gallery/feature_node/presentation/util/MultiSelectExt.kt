@@ -13,8 +13,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.toIntRect
-import com.cosmic.gallery.feature_node.domain.util.isHeaderKey
-import com.cosmic.gallery.feature_node.domain.util.isIgnoredKey
+import com.cosmic.gallery.feature_node.domain.model.isHeaderKey
+import com.cosmic.gallery.feature_node.domain.model.isIgnoredKey
 
 private val String?.mediaIdFromKey: Long?
     get() = this?.let {

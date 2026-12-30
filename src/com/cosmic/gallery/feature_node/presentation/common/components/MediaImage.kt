@@ -1,272 +1,103 @@
 /*
  * SPDX-FileCopyrightText: 2023-2026 IacobIacob01
+ * SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
  * SPDX-License-Identifier: Apache-2.0
  */
 
 package com.cosmic.gallery.feature_node.presentation.common.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.BurstMode
+import androidx.compose.material.icons.rounded.BurstMode
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.cosmic.gallery.core.Settings
-import com.cosmic.gallery.core.Settings.Misc.rememberAllowBlur
-import com.cosmic.gallery.core.Settings.Misc.rememberAllowGifAnimation
-import com.cosmic.gallery.core.Settings.Misc.rememberFavoriteIconPosition
-import androidx.compose.ui.util.fastFirstOrNull
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
 import com.bumptech.glide.load.engine.DiskCacheStrategy
-import com.bumptech.glide.load.resource.gif.GifDrawable
-import com.cosmic.gallery.core.LocalMediaSelector
+import com.cosmic.gallery.R
 import com.cosmic.gallery.core.presentation.components.CheckBox
-import com.cosmic.gallery.core.presentation.components.util.advancedShadow
 import com.cosmic.gallery.feature_node.domain.model.Media
-import com.cosmic.gallery.feature_node.domain.model.MediaMetadataState
-import com.cosmic.gallery.feature_node.domain.model.getIcon
 import com.cosmic.gallery.feature_node.domain.util.getUri
 import com.cosmic.gallery.feature_node.domain.util.isFavorite
 import com.cosmic.gallery.feature_node.domain.util.isVideo
-import com.cosmic.gallery.feature_node.presentation.mediaview.components.video.VideoDurationHeader
-import com.cosmic.gallery.feature_node.presentation.mediaview.rememberedDerivedState
 import com.cosmic.gallery.feature_node.presentation.util.GlideInvalidation
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
-import dev.chrisbanes.haze.rememberHazeState
+import com.cosmic.gallery.feature_node.presentation.util.formatMinSec
 
-@OptIn(ExperimentalGlideComposeApi::class, ExperimentalHazeMaterialsApi::class)
+/** A photo or a video among others. While some are being chosen it makes room for its mark. */
+@OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 fun <T : Media> MediaImage(
-    modifier: Modifier = Modifier,
     media: T,
-    metadataState: State<MediaMetadataState>,
+    modifier: Modifier = Modifier,
     stackCount: Int = 1,
-    canClick: () -> Boolean,
-    onMediaClick: (T) -> Unit,
-    onItemSelect: (T) -> Unit,
+    isSelecting: Boolean = false,
+    isChosen: Boolean = false,
+    enabled: Boolean = true,
+    onSelect: (() -> Unit)? = null,
+    onOpen: () -> Unit,
 ) {
-    val selector = LocalMediaSelector.current
-    val selectionState by selector.isSelectionActive.collectAsStateWithLifecycle()
-    val selectedMedia by selector.selectedMedia.collectAsStateWithLifecycle()
-    val isSelected by rememberedDerivedState(selectionState, selectedMedia, media) {
-        selectionState && selectedMedia.any { it == media.id }
-    }
-    val metadata by rememberedDerivedState(metadataState.value) {
-        metadataState.value.metadata.fastFirstOrNull { it.mediaId == media.id }
-    }
-
-    val selectedSize by animateDpAsState(
-        targetValue = if (isSelected) 12.dp else 0.dp,
-        label = "selectedSize"
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (isSelected) 0.5f else 1f,
-        label = "scale"
-    )
-    val selectedShapeSize by animateDpAsState(
-        targetValue = if (isSelected) 16.dp else 0.dp,
-        label = "selectedShapeSize"
-    )
-    val strokeSize by animateDpAsState(
-        targetValue = if (isSelected) 2.dp else 0.dp,
-        label = "strokeSize"
-    )
-    val primaryContainerColor = MaterialTheme.colorScheme.primaryContainer
-    val strokeColor by animateColorAsState(
-        targetValue = if (isSelected) primaryContainerColor else Color.Transparent,
-        label = "strokeColor"
-    )
-    val roundedShape = remember(selectedShapeSize) {
-        RoundedCornerShape(selectedShapeSize)
-    }
-    val allowBlur by rememberAllowBlur()
-    val allowGifAnimation by rememberAllowGifAnimation()
-    val badgeHazeState = rememberHazeState(blurEnabled = allowBlur)
-
+    val chosen by animateFloatAsState(if (isChosen) 1f else 0f, label = "chosen")
     Box(
-        modifier = Modifier
-            .clip(roundedShape)
-            .combinedClickable(
-                enabled = canClick(),
-                onClick = {
-                    if (selectionState) {
-                        onItemSelect(media)
-                    } else {
-                        onMediaClick(media)
-                    }
-                },
-                onLongClick = if (selectionState) {
-                    null // No long click action when selection is active
-                } else {
-                    { onItemSelect(media) }
-                }
-            )
+        modifier
             .aspectRatio(1f)
-            .then(modifier)
+            .graphicsLayer {
+                scaleX = 1 - 0.12f * chosen
+                scaleY = 1 - 0.12f * chosen
+            }
+            .clip(RoundedCornerShape((8 + 12 * chosen).dp))
+            .combinedClickable(enabled, onLongClick = onSelect.takeIf { !isSelecting }) { if (isSelecting && onSelect != null) onSelect() else onOpen() }
+            .semantics { if (isSelecting) selected = isChosen },
     ) {
-
         GlideImage(
-            modifier = Modifier
-                .fillMaxSize()
-                .align(Alignment.Center)
-                .aspectRatio(1f)
-                .padding(selectedSize)
-                .clip(roundedShape)
-                .hazeSource(badgeHazeState)
-                .background(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = roundedShape
-                )
-                .border(
-                    width = strokeSize,
-                    shape = roundedShape,
-                    color = strokeColor
-                ),
             model = media.getUri(),
             contentDescription = media.label,
+            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer),
             contentScale = ContentScale.Crop,
-            requestBuilderTransform = {
-                var newRequest = it.centerCrop().diskCacheStrategy(DiskCacheStrategy.ALL)
-                newRequest = newRequest.thumbnail(newRequest.clone().sizeMultiplier(0.4f))
-                    .signature(GlideInvalidation.signature(media))
-                if (allowGifAnimation && media.label.contains(".gif", ignoreCase = true)) {
-                    newRequest = newRequest.decode(GifDrawable::class.java)
-                }
-                newRequest
-            }
-        )
-
-        if (media.isVideo) {
-            VideoDurationHeader(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(selectedSize / 1.5f)
-                    .scale(scale),
-                media = media
-            )
+        ) { it.centerCrop().diskCacheStrategy(DiskCacheStrategy.ALL).signature(GlideInvalidation.signature(media)) }
+        when {
+            media.isVideo -> Badge(Alignment.TopEnd, Icons.Rounded.PlayArrow, media.duration.formatMinSec(), stringResource(R.string.video))
+            stackCount > 1 -> Badge(Alignment.TopEnd, Icons.Rounded.BurstMode, stackCount.toString(), null)
         }
-
-        if (stackCount > 1) {
-            val badgeShape = RoundedCornerShape(6.dp)
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(selectedSize / 1.5f)
-                    .scale(scale)
-                    .padding(6.dp)
-                    .clip(badgeShape)
-                    .hazeEffect(
-                        state = badgeHazeState,
-                        style = HazeMaterials.ultraThin(
-                            containerColor = Color.Black.copy(alpha = 0.35f)
-                        )
-                    )
-                    .padding(horizontal = 5.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stackCount.toString(),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall
-                )
-                Spacer(modifier = Modifier.width(2.dp))
-                Icon(
-                    modifier = Modifier.size(12.dp),
-                    imageVector = Icons.Outlined.BurstMode,
-                    tint = Color.White,
-                    contentDescription = null
-                )
-            }
-        }
-
-        val favIconPosition by rememberFavoriteIconPosition()
-        if (media.isFavorite && favIconPosition != Settings.Misc.FAV_ICON_DISABLED) {
-            val favAlignment = when (favIconPosition) {
-                Settings.Misc.FAV_ICON_BOTTOM_START -> Alignment.BottomStart
-                Settings.Misc.FAV_ICON_TOP_END -> Alignment.TopEnd
-                Settings.Misc.FAV_ICON_TOP_START -> Alignment.TopStart
-                else -> Alignment.BottomEnd
-            }
-            Icon(
-                modifier = Modifier
-                    .align(favAlignment)
-                    .padding(selectedSize / 1.5f)
-                    .scale(scale)
-                    .padding(8.dp)
-                    .size(16.dp),
-                imageVector = Icons.Filled.Favorite,
-                tint = Color.Red,
-                contentDescription = null
-            )
-        }
-
-        if (metadata != null && metadata!!.isRelevant) {
-            Icon(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(selectedSize / 1.5f)
-                    .scale(scale)
-                    .padding(8.dp)
-                    .size(16.dp)
-                    .advancedShadow(
-                        cornersRadius = 8.dp,
-                        shadowBlurRadius = 6.dp,
-                        alpha = 0.3f
-                    ),
-                imageVector = metadata!!.getIcon()!!,
-                tint = Color.White,
-                contentDescription = null
-            )
-        }
-
-        if (selectionState) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(4.dp)
-            ) {
-                val number by rememberedDerivedState {
-                    if (isSelected) {
-                        selectedMedia.indexOf(media.id) + 1
-                    } else null
-                }
-                CheckBox(
-                    isChecked = isSelected,
-                    number = number
-                )
-            }
-        }
+        if (media.isFavorite) Badge(Alignment.BottomEnd, Icons.Rounded.Favorite, null, stringResource(R.string.favorites))
+        if (isSelecting && onSelect != null) CheckBox(isChosen, Modifier.align(Alignment.TopStart).padding(7.dp).size(22.dp))
     }
+}
+
+/** Something to know about a photo, small and dark enough to be read on any. */
+@Composable
+private fun BoxScope.Badge(where: Alignment, icon: ImageVector, text: String?, says: String?) = Row(
+    Modifier.align(where).padding(5.dp).background(Color.Black.copy(alpha = 0.42f), RoundedCornerShape(9.dp)).padding(horizontal = 4.dp, vertical = 2.dp),
+    Arrangement.spacedBy(2.dp),
+    Alignment.CenterVertically,
+) {
+    Icon(icon, says, Modifier.size(13.dp), tint = Color.White)
+    if (text != null) Text(text, Modifier.padding(end = 2.dp), color = Color.White, style = MaterialTheme.typography.labelSmall)
 }

@@ -1,34 +1,27 @@
+/*
+ * SPDX-FileCopyrightText: 2023-2026 IacobIacob01
+ * SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 package com.cosmic.gallery.feature_node.domain.model
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import kotlinx.serialization.Serializable
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
+/**
+ * What a photo is about, as the direction it points to among everything photos can be about. Each number of [direction] is one
+ * byte: that finds the same photos as four would. The photo was last changed at [date]; if that differs it is looked at again.
+ */
 @Entity(tableName = "image_embeddings")
-@Serializable
-data class ImageEmbedding(
-    @PrimaryKey(autoGenerate = false)
-    val id: Long,
-    val date: Long,
-    val embedding: FloatArray,
-) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (javaClass != other?.javaClass) return false
+class ImageEmbedding(@PrimaryKey val id: Long, val date: Long, val direction: ByteArray) {
 
-        other as ImageEmbedding
-
-        if (id != other.id) return false
-        if (date != other.date) return false
-        if (!embedding.contentEquals(other.embedding)) return false
-
-        return true
-    }
-
-    override fun hashCode(): Int {
-        var result = id.hashCode()
-        result = 31 * result + date.hashCode()
-        result = 31 * result + embedding.contentHashCode()
-        return result
+    companion object {
+        fun of(id: Long, date: Long, numbers: FloatArray): ImageEmbedding {
+            val most = numbers.maxOf { abs(it) }.coerceAtLeast(1e-9f)
+            return ImageEmbedding(id, date, ByteArray(numbers.size) { (numbers[it] / most * 127).roundToInt().toByte() })
+        }
     }
 }

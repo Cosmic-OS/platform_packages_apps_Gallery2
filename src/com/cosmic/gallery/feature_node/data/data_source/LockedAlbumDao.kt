@@ -24,10 +24,4 @@ interface LockedAlbumDao {
     @Delete
     suspend fun removeLockedAlbum(lockedAlbum: LockedAlbum)
 
-    @Query("SELECT EXISTS(SELECT * FROM locked_table WHERE id = :albumId)")
-    fun albumIsLocked(albumId: Long): Boolean
-
-    @Query("SELECT id FROM locked_table")
-    suspend fun getLockedAlbumIds(): List<Long>
-
 }

@@ -1,167 +1,63 @@
 /*
  * SPDX-FileCopyrightText: 2023-2026 IacobIacob01
+ * SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
  * SPDX-License-Identifier: Apache-2.0
  */
 
 package com.cosmic.gallery.feature_node.presentation.util
 
-import android.content.res.Resources
-import android.os.Parcelable
+import android.content.Context
 import android.text.format.DateFormat
-import androidx.core.os.ConfigurationCompat
-import kotlinx.parcelize.Parcelize
-import java.text.ParseException
-import java.text.SimpleDateFormat
-import java.util.Calendar
+import android.text.format.DateUtils
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Date
 import java.util.Locale
-import java.util.concurrent.TimeUnit
-import kotlin.math.roundToInt
-import androidx.compose.ui.text.intl.Locale as ComposeLocale
 
-fun Long.getDateExt(): DateExt {
-    val mediaDate = Calendar.getInstance(ComposeLocale.getCurrentAndroid())
-    mediaDate.timeInMillis = this * 1000L
-    return DateExt(
-        month = mediaDate.getDisplayName(Calendar.MONTH, Calendar.LONG_FORMAT, ComposeLocale.getCurrentAndroid())!!,
-        day = mediaDate.get(Calendar.DAY_OF_MONTH),
-        year = mediaDate.get(Calendar.YEAR)
-    )
-}
+/** The names of days and months in the language of the phone, as they are today. */
+class DayNames(private val zone: ZoneId = ZoneId.systemDefault(), private val locale: Locale = Locale.getDefault()) {
 
-fun getDateHeader(startDate: DateExt, endDate: DateExt): String {
-    return if (startDate.year == endDate.year) {
-        if (startDate.month == endDate.month) {
-            if (startDate.day == endDate.day) {
-                "${startDate.month} ${startDate.day}, ${startDate.year}"
-            } else "${startDate.month} ${startDate.day} - ${endDate.day}, ${startDate.year}"
-        } else
-            "${startDate.month} ${startDate.day} - ${endDate.month} ${endDate.day}, ${startDate.year}"
-    } else {
-        "${startDate.month} ${startDate.day}, ${startDate.year} - ${endDate.month} ${endDate.day}, ${endDate.year}"
+    private val today = LocalDate.now(zone)
+
+    private fun pattern(skeleton: String) = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
+
+    private val weekday = pattern("EEEE")
+    private val thisYear = pattern("EEEMMMMd")
+    private val otherYear = pattern("EEEMMMdyyyy")
+    private val month = DateTimeFormatter.ofPattern("LLLL", locale)
+    private val monthOfYear = pattern("LLLLyyyy")
+
+    fun day(seconds: Long): LocalDate = Instant.ofEpochSecond(seconds).atZone(zone).toLocalDate()
+
+    fun name(day: LocalDate): String = when (ChronoUnit.DAYS.between(day, today)) {
+        0L -> TODAY
+        1L -> YESTERDAY
+        in 2..6 -> weekday.format(day)
+        else -> if (day.year == today.year) thisYear.format(day) else otherYear.format(day)
+    }
+
+    fun name(of: YearMonth): String = (if (of.year == today.year) month else monthOfYear).format(of)
+
+    companion object {
+        /** These two stand for words that only a page can translate. */
+        const val TODAY = "Today"
+        const val YESTERDAY = "Yesterday"
     }
 }
 
-fun getMonth(extendedFormat: String, defaultFormat: String, date: String): String {
-    return try {
-        val dateFormatExtended = SimpleDateFormat(extendedFormat, ComposeLocale.getCurrentAndroid()).parse(date)
-        val cal = Calendar.getInstance(ComposeLocale.getCurrentAndroid()).apply { timeInMillis = dateFormatExtended!!.time }
-        val month = cal.getDisplayName(Calendar.MONTH, Calendar.LONG_FORMAT, ComposeLocale.getCurrentAndroid())!!
-        val year = cal.get(Calendar.YEAR)
-        "$month $year"
-    } catch (e: ParseException) {
-        try {
-            val dateFormat = SimpleDateFormat(defaultFormat, ComposeLocale.getCurrentAndroid()).parse(date)
-            val cal = Calendar.getInstance(ComposeLocale.getCurrentAndroid()).apply { timeInMillis = dateFormat!!.time }
-            cal.getDisplayName(Calendar.MONTH, Calendar.LONG_FORMAT, ComposeLocale.getCurrentAndroid())!!
-        } catch (e: ParseException) {
-            ""
-        }
-    }
+/** The day of a moment, given in seconds, and the time of it, each in the way the phone writes them. */
+fun Long.dayAndTime(context: Context): Pair<String, String> {
+    val date = Date(this * 1000)
+    val isThisYear = Instant.ofEpochSecond(this).atZone(ZoneId.systemDefault()).year == LocalDate.now().year
+    val day = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), if (isThisYear) "MMMMd" else "MMMMdyyyy"), date).toString()
+    return day to DateFormat.getTimeFormat(context).format(date)
 }
 
-fun ComposeLocale.Companion.getCurrentAndroid(): Locale {
-    return ConfigurationCompat.getLocales(Resources.getSystem().configuration)[0] ?: Locale.getDefault()
-}
+/** A length in milliseconds as minutes and seconds, with hours only if there are any. */
+fun Long.formatMinSec(): String = DateUtils.formatElapsedTime(this / 1000)
 
-fun Long.getDate(
-    format: CharSequence,
-): String {
-    val mediaDate = Calendar.getInstance(ComposeLocale.getCurrentAndroid())
-    mediaDate.timeInMillis = this * 1000L
-    return DateFormat.format(format, mediaDate).toString()
-}
-
-fun Long.getMediaAppBarDate(
-    format: CharSequence,
-    extendedFormat: CharSequence,
-): String {
-    val locale = ComposeLocale.getCurrentAndroid()
-    val mediaDate = Calendar.getInstance(locale)
-    mediaDate.timeInMillis = this * 1000L
-    return if (mediaDate.get(Calendar.YEAR) < Calendar.getInstance(locale).get(Calendar.YEAR)) {
-        DateFormat.format(extendedFormat, mediaDate).toString()
-    } else {
-        DateFormat.format(format, mediaDate).toString()
-    }
-}
-
-fun Long.getDate(
-    format: String,
-    weeklyFormat: String,
-    extendedFormat: String,
-    stringToday: String,
-    stringYesterday: String
-): String {
-    val locale = ComposeLocale.getCurrentAndroid()
-    val currentDate = Calendar.getInstance(locale)
-    currentDate.timeInMillis = System.currentTimeMillis()
-    val mediaDate = Calendar.getInstance(locale)
-    mediaDate.timeInMillis = this * 1000L
-    val different: Long = System.currentTimeMillis() - mediaDate.timeInMillis
-    val secondsInMilli: Long = 1000
-    val minutesInMilli = secondsInMilli * 60
-    val hoursInMilli = minutesInMilli * 60
-    val daysInMilli = hoursInMilli * 24
-
-    val daysDifference = (different / daysInMilli.toFloat()).roundToInt()
-
-    return when (daysDifference) {
-        0 -> {
-            if (currentDate.get(Calendar.DATE) != mediaDate.get(Calendar.DATE)) {
-                stringYesterday
-            } else {
-                stringToday
-            }
-        }
-
-        1 -> {
-            stringYesterday
-        }
-
-        else -> {
-            if (daysDifference in 2..6) {
-                DateFormat.format(weeklyFormat, mediaDate).toString()
-            } else {
-                if (currentDate.get(Calendar.YEAR) > mediaDate.get(Calendar.YEAR)) {
-                    DateFormat.format(extendedFormat, mediaDate).toString()
-                } else DateFormat.format(format, mediaDate).toString()
-            }
-        }
-    }
-}
-
-fun Long.getMonth(): String {
-    val currentDate = Calendar.getInstance(ComposeLocale.getCurrentAndroid()).apply { timeInMillis = System.currentTimeMillis() }
-    val mediaDate = Calendar.getInstance(ComposeLocale.getCurrentAndroid()).apply { timeInMillis = this@getMonth * 1000L }
-    val month = mediaDate.getDisplayName(Calendar.MONTH, Calendar.LONG_FORMAT, ComposeLocale.getCurrentAndroid())!!
-    val year = mediaDate.get(Calendar.YEAR)
-    return if (currentDate.get(Calendar.YEAR) != mediaDate.get(Calendar.YEAR))
-        "$month $year"
-    else month
-}
-
-fun Long.formatMinSec(): String {
-    return if (this == 0L) {
-        "00:00"
-    } else {
-        String.format(
-            ComposeLocale.getCurrentAndroid(),
-            "%02d:%02d",
-            TimeUnit.MILLISECONDS.toMinutes(this),
-            TimeUnit.MILLISECONDS.toSeconds(this) -
-                    TimeUnit.MINUTES.toSeconds(
-                        TimeUnit.MILLISECONDS.toMinutes(this)
-                    )
-        )
-    }
-}
-
-fun String?.formatMinSec(): String {
-    return when (val value = this?.toLong()) {
-        null -> ""
-        else -> value.formatMinSec()
-    }
-}
-
-@Parcelize
-data class DateExt(val month: String, val day: Int, val year: Int): Parcelable
+fun String?.formatMinSec(): String = this?.toLongOrNull()?.formatMinSec().orEmpty()

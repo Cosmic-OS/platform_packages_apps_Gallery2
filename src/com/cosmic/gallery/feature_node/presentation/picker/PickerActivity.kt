@@ -1,203 +1,61 @@
 /*
  * SPDX-FileCopyrightText: 2023-2026 IacobIacob01
+ * SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
  * SPDX-License-Identifier: Apache-2.0
  */
+
 package com.cosmic.gallery.feature_node.presentation.picker
 
-import android.app.Activity
+import android.app.Activity.RESULT_OK
 import android.content.ClipData
-import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import androidx.fragment.app.FragmentActivity
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContract
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.core.view.WindowCompat
-import com.cosmic.gallery.R
-import com.cosmic.gallery.core.Constants
+import com.cosmic.gallery.core.GalleryPage
 import com.cosmic.gallery.core.MediaDistributor
-import com.cosmic.gallery.core.MediaHandler
 import com.cosmic.gallery.core.MediaSelector
-import com.cosmic.gallery.core.MediaSelectorImpl
-import com.cosmic.gallery.core.util.SetupMediaProviders
 import com.cosmic.gallery.feature_node.domain.model.Media
-import com.cosmic.gallery.feature_node.domain.model.UIEvent
-import com.cosmic.gallery.feature_node.domain.util.EventHandler
-import com.cosmic.gallery.feature_node.presentation.picker.components.PickerScreen
-import com.cosmic.gallery.ui.theme.GalleryTheme
-import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.rememberMultiplePermissionsState
+import com.cosmic.gallery.feature_node.domain.repository.MediaRepository
+import com.cosmic.gallery.feature_node.domain.util.getUri
+import com.cosmic.gallery.feature_node.presentation.common.WithPhotos
+import com.cosmic.gallery.ui.glass.Pages
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import javax.inject.Inject
+import kotlinx.coroutines.flow.map
 
-class PickerActivityContract(
-    private val mediaType: String = "*/*",
-    private val allowMultiple: Boolean = true
-) : ActivityResultContract<Any?, List<String>>() {
+/** Chooses photos for whoever asks, be it another app or the gallery. */
+@AndroidEntryPoint(ComponentActivity::class)
+class PickerActivity : Hilt_PickerActivity() {
 
-    override fun createIntent(context: Context, input: Any?): Intent {
-        return Intent(context, PickerActivity::class.java).apply {
-            type = mediaType
-            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple)
-        }
-    }
+    @Inject lateinit var repository: MediaRepository
 
-    override fun parseResult(resultCode: Int, intent: Intent?): List<String> {
-        if (resultCode != Activity.RESULT_OK || intent == null) {
-            return emptyList()
-        }
+    @Inject lateinit var distributor: MediaDistributor
 
-
-        return mutableListOf<String>().apply {
-            intent.clipData?.let { clipData ->
-                for (i in 0 until clipData.itemCount) {
-                    add(clipData.getItemAt(i).uri.toString())
-                }
-            } ?: intent.data?.let { add(it.toString()) }
-        }
-    }
-}
-
-@AndroidEntryPoint
-class PickerActivity : FragmentActivity() {
-
-    @Inject
-    lateinit var eventHandler: EventHandler
-
-    @Inject
-    lateinit var mediaDistributor: MediaDistributor
-
-    @Inject
-    lateinit var mediaHandler: MediaHandler
-
-    val mediaSelector: MediaSelector = MediaSelectorImpl()
-
-    private val exportAsMedia by lazy {
-        intent.getBooleanExtra(EXPORT_AS_MEDIA, false)
-    }
+    // Its own, so that what is chosen here isn't chosen in the gallery behind it.
+    private val selector = MediaSelector()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
         enableEdgeToEdge()
-        val type = intent.type
-        val allowMultiple = intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
-        var title = getString(R.string.select)
-        title += " " + if (allowMultiple) {
-            if (type.pickAny) getString(R.string.photos_and_videos)
-            else if (type.pickImage) getString(R.string.photos)
-            else getString(R.string.videos)
-        } else {
-            if (type.pickImage) getString(R.string.photo)
-            else if (type.pickVideo) getString(R.string.video)
-            else getString(R.string.photos_and_videos)
-        }
-        setContent {
-            LaunchedEffect(Unit) {
-                eventHandler.navigateUpAction = { finish() }
-            }
-            LaunchedEffect(eventHandler) {
-                withContext(Dispatchers.Main.immediate) {
-                    eventHandler.updaterFlow.collectLatest { event ->
-                        when (event) {
-                            UIEvent.UpdateDatabase -> {
-                            }
-
-                            UIEvent.NavigationUpEvent -> eventHandler.navigateUpAction()
-                            is UIEvent.NavigationRouteEvent -> eventHandler.navigateAction(event.route)
-                            is UIEvent.ToggleNavigationBarEvent -> eventHandler.toggleNavigationBarAction(
-                                event.isVisible
-                            )
-
-                            is UIEvent.SetFollowThemeEvent -> eventHandler.setFollowThemeAction(
-                                event.followTheme
-                            )
-                        }
-                    }
-                }
-            }
-            SetupMediaProviders(
-                eventHandler = eventHandler,
-                mediaDistributor = mediaDistributor,
-                mediaHandler = mediaHandler,
-                mediaSelector = mediaSelector
-            ) {
-                GalleryTheme {
-                    PickerRootScreen(title, type.allowedMedia, allowMultiple)
-                }
-            }
-        }
+        val types = (intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.toList() ?: listOf(intent.type ?: intent.data?.let(contentResolver::getType) ?: "*/*"))
+            .map { it.replace("vnd.android.cursor.dir/", "").let { type -> if ('/' in type) type else "$type/*" } }
+        val isOne = !intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+        setContent { GalleryPage(repository, distributor, selector) { Pages { WithPhotos { PickerScreen(types, isOne, ::finish, ::send) } } } }
     }
 
-    @OptIn(ExperimentalPermissionsApi::class)
-    @Composable
-    fun PickerRootScreen(title: String, allowedMedia: AllowedMedia, allowMultiple: Boolean) {
-        val mediaPermissions =
-            rememberMultiplePermissionsState(Constants.PERMISSIONS)
-        if (!mediaPermissions.allPermissionsGranted) {
-            LaunchedEffect(Unit) {
-                mediaPermissions.launchMultiplePermissionRequest()
-            }
-        }
-        PickerScreen(
-            title = title,
-            allowedMedia = allowedMedia,
-            allowSelection = allowMultiple,
-            onClose = ::finish,
-            sendMediaAsResult = ::sendMediaAsResult,
-            sendMediaAsMediaResult = ::sendMediaAsMediaResult
-        )
+    private fun send(media: List<Media>) {
+        val uris = media.map { it.getUri() }
+        val answer = Intent().addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (uris.size == 1) answer.setDataAndType(uris[0], media[0].mimeType)
+        if (!intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)) return finishWith(answer)
+        answer.clipData = ClipData(null, media.map { it.mimeType }.distinct().toTypedArray(), ClipData.Item(uris[0])).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+        finishWith(answer)
     }
 
-    private fun sendMediaAsMediaResult(selectedMedia: List<Media>) {
-        if (exportAsMedia) {
-            val newIntent = Intent().apply {
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                putExtra(MEDIA_LIST, Json.encodeToString(selectedMedia.toTypedArray()))
-            }
-            setResult(RESULT_OK, newIntent)
-            finish()
-        }
-    }
-
-    private fun sendMediaAsResult(selectedMedia: List<Uri>) {
-        if (!exportAsMedia) {
-            val newIntent = Intent().apply {
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                data = selectedMedia[0]
-            }
-            if (selectedMedia.size == 1)
-                setResult(RESULT_OK, newIntent)
-            else {
-                val newClipData = ClipData.newUri(contentResolver, null, selectedMedia[0])
-                for (nextUri in selectedMedia.stream().skip(1)) {
-                    newClipData.addItem(contentResolver, ClipData.Item(nextUri))
-                }
-                newIntent.clipData = newClipData
-                setResult(RESULT_OK, newIntent)
-            }
-            finish()
-        }
-    }
-
-    private val String?.pickImage: Boolean get() = this?.startsWith("image") == true
-    private val String?.pickVideo: Boolean get() = this?.startsWith("video") == true
-    private val String?.pickAny: Boolean get() = this == "*/*"
-    private val String?.allowedMedia: AllowedMedia
-        get() = if (pickImage) AllowedMedia.PHOTOS
-        else if (pickVideo) AllowedMedia.VIDEOS
-        else AllowedMedia.BOTH
-
-    companion object {
-        const val EXPORT_AS_MEDIA = "EXPORT_AS_MEDIA"
-        const val MEDIA_LIST = "MEDIA_LIST"
+    private fun finishWith(answer: Intent) {
+        setResult(RESULT_OK, answer)
+        finish()
     }
 }

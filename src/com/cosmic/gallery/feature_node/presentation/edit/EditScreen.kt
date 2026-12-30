@@ -1,962 +1,299 @@
+/*
+ * SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 package com.cosmic.gallery.feature_node.presentation.edit
 
 import android.graphics.Bitmap
+import android.graphics.RectF
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
+import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
+import androidx.activity.result.IntentSenderRequest
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AspectRatio
-import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Flip
-import androidx.compose.material.icons.outlined.GridOn
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
-import androidx.compose.material3.adaptive.layout.AdaptStrategy
-import androidx.compose.material3.adaptive.layout.AnimatedPane
-import androidx.compose.material3.adaptive.layout.PaneAdaptedValue
-import androidx.compose.material3.adaptive.layout.SupportingPaneScaffold
-import androidx.compose.material3.adaptive.layout.SupportingPaneScaffoldDefaults
-import androidx.compose.material3.adaptive.layout.SupportingPaneScaffoldRole
-import androidx.compose.material3.adaptive.navigation.rememberSupportingPaneScaffoldNavigator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.draw
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.activity.compose.BackHandler
-import androidx.navigation.compose.rememberNavController
+import androidx.core.graphics.scale
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import app.cosmic.glass.GlassKind
+import app.cosmic.hue.PickColour
 import com.cosmic.gallery.R
-import com.cosmic.gallery.core.Constants.Animation.enterAnimation
-import com.cosmic.gallery.core.Constants.Animation.exitAnimation
-import com.cosmic.gallery.feature_node.domain.model.editor.Adjustment
-import com.cosmic.gallery.feature_node.domain.model.editor.CropState
-import com.cosmic.gallery.feature_node.domain.model.editor.DrawMode
-import com.cosmic.gallery.feature_node.domain.model.editor.DrawType
-import com.cosmic.gallery.feature_node.domain.model.editor.EditorDestination
-import com.cosmic.gallery.feature_node.domain.model.editor.EditorItems
-import com.cosmic.gallery.feature_node.domain.model.editor.ImageFilter
-import com.cosmic.gallery.feature_node.domain.model.editor.PathProperties
-import com.cosmic.gallery.feature_node.domain.model.editor.TextAnnotation
-import com.cosmic.gallery.feature_node.presentation.edit.adjustments.varfilter.VariableFilterTypes
-import com.cosmic.gallery.feature_node.presentation.edit.components.editor.EditorNavigator
-import com.cosmic.gallery.feature_node.presentation.edit.components.editor.EditorSelector
-import com.cosmic.gallery.feature_node.presentation.edit.components.editor.ImageViewer
-import com.cosmic.gallery.feature_node.presentation.edit.components.markup.TextMarkupOverlay
-import com.cosmic.gallery.feature_node.presentation.mediaview.rememberedDerivedState
-import com.cosmic.gallery.feature_node.presentation.util.LocalHazeState
-import com.cosmic.gallery.ui.theme.GalleryTheme
-import com.smarttoolfactory.cropper.model.AspectRatio
-import dev.chrisbanes.haze.hazeSource
+import com.cosmic.gallery.feature_node.presentation.main.open
+import com.cosmic.gallery.feature_node.presentation.mediaview.Deed
+import com.cosmic.gallery.feature_node.presentation.util.rememberActivityResult
+import com.cosmic.gallery.feature_node.presentation.util.rememberAppBottomSheetState
+import com.cosmic.gallery.feature_node.presentation.util.tell
+import com.cosmic.gallery.ui.glass.Answers
+import com.cosmic.gallery.ui.glass.AskSheet
+import com.cosmic.gallery.ui.glass.GlassButton
+import com.cosmic.gallery.ui.glass.GlassSlider
+import com.cosmic.gallery.ui.glass.PillButton
+import com.cosmic.gallery.ui.glass.SheetTitle
+import com.cosmic.gallery.ui.glass.StateSheet
+import com.cosmic.gallery.ui.glass.pane
+import com.cosmic.gallery.ui.theme.LocalLook
+import com.cosmic.gallery.ui.theme.OnGlass
+import com.cosmic.gallery.ui.theme.OnPhoto
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+private enum class Tool(val label: Int, val icon: ImageVector) {
+    CROP(R.string.crop, Icons.Outlined.Crop),
+    LIGHT(R.string.light, Icons.Outlined.Tune),
+    MOOD(R.string.mood, Icons.Outlined.AutoAwesome),
+    DRAW(R.string.draw, Icons.Outlined.Draw),
+}
+
+/** Shapes to crop a photo to, as width by height. Null is free, zero is how the photo is. */
+private val SHAPES = listOf(R.string.shape_free to null, R.string.shape_original to 0f, R.string.shape_square to 1f, R.string.shape_4_3 to 4f / 3, R.string.shape_3_2 to 3f / 2, R.string.shape_16_9 to 16f / 9)
+
 @Composable
-fun EditScreen2(
-    hasOriginalBackup: Boolean = false,
-    isReverting: Boolean = false,
-    canOverride: Boolean = false,
-    canSave: Boolean = true,
-    isChanged: Boolean = false,
-    isSaving: Boolean = false,
-    isProcessing: Boolean = false,
-    currentImage: Bitmap?,
-    targetImage: Bitmap?,
-    targetUri: Uri?,
-    previewMatrix: ColorMatrix? = null,
-    previewRotation: Float = 0f,
-    appliedAdjustments: List<Adjustment> = emptyList(),
-    currentPosition: Offset,
-    paths: List<Pair<Path, PathProperties>>,
-    pathsUndone: List<Pair<Path, PathProperties>>,
-    previousPosition: Offset,
-    drawMode: DrawMode,
-    drawType: DrawType,
-    currentPathProperty: PathProperties,
-    currentPath: Path,
-    onClose: () -> Unit,
-    onOverride: () -> Unit,
-    onSaveCopy: () -> Unit,
-    onAdjustItemLongClick: (VariableFilterTypes) -> Unit,
-    onAdjustmentChange: (Adjustment) -> Unit,
-    onAdjustmentPreview: (Adjustment) -> Unit,
-    onToggleFilter: (ImageFilter) -> Unit,
-    commitFilter: () -> Unit = {},
-    removeLast: () -> Unit,
-    onCropRect: (android.graphics.RectF) -> Unit,
-    addPath: (Path, PathProperties) -> Unit,
-    clearPathsUndone: () -> Unit,
-    setCurrentPosition: (Offset) -> Unit,
-    setPreviousPosition: (Offset) -> Unit,
-    setDrawMode: (DrawMode) -> Unit,
-    setDrawType: (DrawType) -> Unit,
-    setCurrentPath: (Path) -> Unit,
-    setCurrentPathProperty: (PathProperties) -> Unit,
-    applyDrawing: (Bitmap, () -> Unit) -> Unit,
-    undoLastPath: () -> Unit,
-    redoLastPath: () -> Unit,
-    clearDrawing: () -> Unit = {},
-    onRevertToOriginal: () -> Unit = {},
-    canUndo: Boolean = false,
-    canRedo: Boolean = false,
-    onRedo: () -> Unit = {},
-    filterIntensity: Float = 1f,
-    onFilterIntensityChange: (Float) -> Unit = {},
-    activeFilterName: String? = null,
-    vignetteIntensity: Float = 0f,
-    blurRadius: Float = 0f,
-    sharpnessValue: Float = 0f,
-    previewRotation90: Float = 0f,
-    previewFlipH: Boolean = false,
-    onRotate90: () -> Unit = {},
-    onFlipH: () -> Unit = {}
-) = GalleryTheme(darkTheme = true, ignoreUserPreference = true) {
+fun EditScreen(uri: Uri, onClose: () -> Unit, onSaved: (Uri) -> Unit) {
+    val viewModel = hiltViewModel<EditViewModel>()
     val context = LocalContext.current
-    val navigator = rememberSupportingPaneScaffoldNavigator(
-        adaptStrategies = SupportingPaneScaffoldDefaults.adaptStrategies(
-            supportingPaneAdaptStrategy = AdaptStrategy.Hide
+    val scope = rememberCoroutineScope()
+    val leaveSheet = rememberAppBottomSheetState()
+    val saveSheet = rememberAppBottomSheetState()
+    var tool by rememberSaveable { mutableStateOf(Tool.CROP) }
+    var shape by rememberSaveable { mutableStateOf<Float?>(null) }
+    var pen by rememberSaveable { mutableStateOf(Pen.PEN) }
+    var colour by rememberSaveable { mutableIntStateOf(0xFFFF5A4D.toInt()) }
+    var thick by rememberSaveable { mutableFloatStateOf(0.35f) }
+    LaunchedEffect(uri) { viewModel.open(uri) }
+    LaunchedEffect(viewModel.hasFailed) {
+        if (!viewModel.hasFailed) return@LaunchedEffect
+        context.tell(R.string.error_toast)
+        onClose()
+    }
+
+    fun save(asCopy: Boolean) = scope.launch { viewModel.save(asCopy)?.let(onSaved) ?: context.tell(R.string.error_toast) }
+    val writer = rememberActivityResult { save(false) }
+    val leave = { if (viewModel.hasChanged) scope.launch { leaveSheet.show() } else onClose() }
+    BackHandler(viewModel.hasChanged) { leave() }
+
+    OnPhoto {
+        Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                GlassButton(Icons.Outlined.Close, stringResource(R.string.close)) { leave() }
+                Spacer(Modifier.weight(1f))
+                GlassButton(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.undo), enabled = viewModel.canUndo) { viewModel.undo() }
+                GlassButton(Icons.AutoMirrored.Outlined.Redo, stringResource(R.string.redo), enabled = viewModel.canRedo) { viewModel.redo() }
+                OnGlass {
+                    PillButton(stringResource(R.string.save), Modifier.height(44.dp), chosen = true, enabled = viewModel.hasChanged && !viewModel.isSaving) {
+                        if (viewModel.canReplace) scope.launch { saveSheet.show() } else save(true)
+                    }
+                }
+            }
+            val photo = viewModel.photo
+            Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+                if (photo != null) when (tool) {
+                    Tool.CROP -> CropPicture(photo, viewModel.now, shape, { viewModel.show(it) }) { viewModel.keep() }
+                    else -> Picture(photo, viewModel.now, if (tool == Tool.DRAW) DrawWith(pen, colour, 0.004f + thick * 0.03f) else null) { viewModel.keep(it) }
+                }
+                if (photo == null || viewModel.isSaving) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).pointerInput(Unit) { detectTapGestures {} }, Alignment.Center) { CircularProgressIndicator(color = LocalLook.current.accent) }
+            }
+            if (photo != null) OnGlass {
+                Column(Modifier.fillMaxWidth().padding(12.dp).pane(32.dp, GlassKind.SHEET).padding(6.dp).animateContentSize()) {
+                    when (tool) {
+                        Tool.CROP -> CropTools(viewModel, photo, shape) { shape = it }
+                        Tool.LIGHT -> LightTools(viewModel)
+                        Tool.MOOD -> MoodTools(viewModel, photo)
+                        Tool.DRAW -> DrawTools(pen, { pen = it }, colour, { colour = it }, thick) { thick = it }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp)) { Tool.entries.forEach { one -> Deed(one.icon, stringResource(one.label), isChosen = one == tool) { tool = one } } }
+                }
+            }
+        }
+    }
+
+    AskSheet(leaveSheet, stringResource(R.string.leave_edits), stringResource(R.string.leave_edits_line), stringResource(R.string.leave), onClose)
+    StateSheet(saveSheet) { close ->
+        SheetTitle(stringResource(R.string.save), stringResource(R.string.save_line))
+        Answers(
+            stringResource(R.string.save),
+            {
+                close {
+                    val media = viewModel.media ?: return@close
+                    writer.launch(IntentSenderRequest.Builder(MediaStore.createWriteRequest(context.contentResolver, listOf(media.uri)).intentSender).build())
+                }
+            },
+            stringResource(R.string.save_copy),
+            { close { save(true) } },
         )
-    )
-    val navController = rememberNavController()
-    val navBackStackEntry by navController.currentBackStackEntryAsState()
-
-    // Track if we're in actual drawing mode (MarkupDraw), not the Markup tool-picker tab
-    val isMarkupDrawing by rememberedDerivedState {
-        navBackStackEntry?.destination?.hasRoute<EditorDestination.MarkupDraw>() == true
     }
+}
 
-    // Track if we're in any detail mode (adjust scrubber, markup draw)
-    val isInDetailMode by rememberedDerivedState {
-        isMarkupDrawing ||
-        navBackStackEntry?.destination?.hasRoute<EditorDestination.AdjustDetail>() == true
-    }
+@Composable
+private fun Tools(content: @Composable RowScope.() -> Unit) =
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, content)
 
-    var requestMarkupApply by remember { mutableStateOf(false) }
-
-    // Auto-apply markup when leaving drawing mode
-    var wasDrawing by remember { mutableStateOf(false) }
-    LaunchedEffect(isMarkupDrawing) {
-        if (wasDrawing && !isMarkupDrawing && paths.isNotEmpty()) {
-            requestMarkupApply = true
+@Composable
+private fun CropTools(viewModel: EditViewModel, photo: Bitmap, shape: Float?, onShape: (Float?) -> Unit) {
+    val edits = viewModel.now
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        GlassButton(Icons.AutoMirrored.Outlined.RotateRight, stringResource(R.string.rotate)) { viewModel.keep(edits.turned()) }
+        GlassSlider(edits.lean / 60 + 0.5f, Modifier.weight(1f).semantics { }, middle = 0.5f, onDone = { viewModel.keep() }) {
+            // Near the middle it falls into place.
+            val lean = (it - 0.5f) * 60
+            viewModel.show(viewModel.now.copy(lean = if (abs(lean) < 0.8f) 0f else lean))
         }
-        wasDrawing = isMarkupDrawing
+        Text("%.0f°".format(edits.lean), Modifier.widthIn(min = 34.dp), style = MaterialTheme.typography.labelMedium)
+        GlassButton(Icons.Outlined.Flip, stringResource(R.string.flip)) { viewModel.keep(edits.flipped()) }
     }
-
-    var showRevertDialog by remember { mutableStateOf(false) }
-
-    // Track which tab is currently selected for the tab bar highlight
-    var selectedTab by remember { mutableStateOf<EditorItems?>(EditorItems.Lighting) }
-    val showingEditorScreen by rememberedDerivedState {
-        navBackStackEntry?.destination?.hasRoute<EditorDestination.Editor>() == true
-    }
-
-    // Determine if we're on a top-level tab (not in a detail view)
-    val isOnTopLevelTab by rememberedDerivedState {
-        showingEditorScreen ||
-        navBackStackEntry?.destination?.hasRoute<EditorDestination.Markup>() == true ||
-        navBackStackEntry?.destination?.hasRoute<EditorDestination.Lighting>() == true ||
-        navBackStackEntry?.destination?.hasRoute<EditorDestination.Colour>() == true ||
-        navBackStackEntry?.destination?.hasRoute<EditorDestination.More>() == true ||
-        navBackStackEntry?.destination?.hasRoute<EditorDestination.Filters>() == true
-    }
-
-    var cropState by rememberSaveable { mutableStateOf(CropState(showCropper = true)) }
-
-    // Grid overlay state
-    var showGridOverlay by remember { mutableStateOf(false) }
-
-    // Pre-enable cropper: visible on all top-level tabs, hidden during detail/adjust/markup-draw modes
-    val shouldShowCropper by rememberedDerivedState {
-        isOnTopLevelTab
-    }
-    LaunchedEffect(shouldShowCropper) {
-        cropState = cropState.copy(showCropper = shouldShowCropper)
-    }
-
-    val animatedBlurRadius by animateDpAsState(
-        if (isSaving || isReverting || cropState.isCropping || requestMarkupApply) 50.dp else 0.dp,
-        label = "animatedBlurRadius"
-    )
-
-    // 3-dot menu state
-    var showMenu by remember { mutableStateOf(false) }
-
-    // Aspect ratio state for crop
-    var selectedAspectRatio by remember { mutableStateOf(AspectRatio.Original) }
-    var showAspectMenu by remember { mutableStateOf(false) }
-
-    // Text annotation state
-    var textAnnotations by remember { mutableStateOf<List<TextAnnotation>>(emptyList()) }
-    var showTextOverlay by remember { mutableStateOf(false) }
-    var selectedTextIndex by remember { mutableIntStateOf(-1) }
-
-    val onRequestTextInput: () -> Unit = { showTextOverlay = true }
-
-    Box {
-        Column(
-            modifier = Modifier
-                .hazeSource(LocalHazeState.current)
-                .fillMaxSize()
-                .then(if (isSaving || isReverting || cropState.isCropping || requestMarkupApply) Modifier.blur(animatedBlurRadius) else Modifier)
-                .background(Color.Black)
-                .systemBarsPadding()
-        ) {
-            // ═══════════════════════════════════════════════════
-            // TOP BAR — hidden during detail modes (markup draw, crop, adjust scrubber)
-            // ═══════════════════════════════════════════════════
-            AnimatedVisibility(
-                visible = !isInDetailMode,
-                enter = enterAnimation,
-                exit = exitAnimation
-            ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Left cluster: Close + Undo + Redo
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            if (showingEditorScreen || isOnTopLevelTab) onClose()
-                            else navController.popBackStack()
-                        },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.close),
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-
-                    // Undo/Redo (top bar is hidden during markup, so only normal mode here)
-                    AnimatedVisibility(
-                        visible = canUndo,
-                        enter = enterAnimation,
-                        exit = exitAnimation
-                    ) {
-                        IconButton(
-                            onClick = removeLast,
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.Undo,
-                                contentDescription = stringResource(R.string.editor_undo),
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-
-                    AnimatedVisibility(
-                        visible = canRedo,
-                        enter = enterAnimation,
-                        exit = exitAnimation
-                    ) {
-                        IconButton(
-                            onClick = onRedo,
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.Redo,
-                                contentDescription = stringResource(R.string.editor_redo),
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                }
-
-                // Right cluster: Save pill + 3-dot menu
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Button(
-                        onClick = onSaveCopy,
-                        enabled = isChanged && canSave && !isProcessing,
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            disabledContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f),
-                            disabledContentColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.38f)
-                        )
-                    ) {
-                        if (isProcessing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        } else {
-                            Text(
-                                text = stringResource(R.string.save_copy),
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
-                    }
-                    // Only show 3-dot menu if there are actions available
-                    val hasMenuActions = (isChanged && canOverride) || isChanged || hasOriginalBackup
-                    AnimatedVisibility(
-                        visible = hasMenuActions,
-                        enter = enterAnimation,
-                        exit = exitAnimation
-                    ) {
-                    Box {
-                        IconButton(
-                            onClick = { showMenu = true },
-                            enabled = !isProcessing,
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.MoreVert,
-                                contentDescription = stringResource(R.string.editor_more_options),
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showMenu,
-                            onDismissRequest = { showMenu = false }
-                        ) {
-                            if (isChanged && canOverride) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text(stringResource(R.string.override))
-                                            Text(
-                                                text = stringResource(R.string.editor_save_subtitle),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        onOverride()
-                                    }
-                                )
-                            }
-                            if (isChanged) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text(stringResource(R.string.save_copy))
-                                            Text(
-                                                text = stringResource(R.string.editor_save_copy_subtitle),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        onSaveCopy()
-                                    }
-                                )
-                            }
-                            if (hasOriginalBackup) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.revert_to_original)) },
-                                    onClick = {
-                                        showMenu = false
-                                        showRevertDialog = true
-                                    }
-                                )
-                            }
-                        }
-                    }
-                    } // end AnimatedVisibility for 3-dot menu
-                }
+    Tools {
+        SHAPES.forEach { (name, wanted) ->
+            PillButton(stringResource(name), chosen = shape == wanted) {
+                onShape(wanted)
+                val size = edits.turnedSize(photo.width, photo.height)
+                if (wanted != null) viewModel.keep(edits.copy(crop = fitting(size.width / size.height, if (wanted == 0f) size.width / size.height else if (size.width < size.height) 1 / wanted else wanted)))
             }
-            } // end AnimatedVisibility for top bar
+        }
+    }
+}
 
-            // ═══════════════════════════════════════════════════
-            // CROP TOOLBAR — hidden in detail modes
-            // ═══════════════════════════════════════════════════
-            AnimatedVisibility(
-                visible = !isInDetailMode,
-                enter = enterAnimation,
-                exit = exitAnimation
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Left: Grid/Straighten icon
-                    IconButton(
-                        onClick = { showGridOverlay = !showGridOverlay },
-                        colors = IconButtonDefaults.iconButtonColors(
-                            containerColor = if (showGridOverlay)
-                                MaterialTheme.colorScheme.primaryContainer
-                            else
-                                MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = Color.White
-                        ),
-                        shape = CircleShape,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.GridOn,
-                            contentDescription = stringResource(R.string.editor_grid),
-                            tint = if (showGridOverlay)
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            else
-                                Color.White,
-                            modifier = Modifier.size(32.dp).padding(6.dp)
-                        )
-                    }
+/** The biggest part in the middle of a photo as wide as [photo] that is as wide as [wanted], both in heights. */
+private fun fitting(photo: Float, wanted: Float): RectF {
+    val wide = min(1f, wanted / photo)
+    val high = min(1f, photo / wanted)
+    return RectF((1 - wide) / 2, (1 - high) / 2, (1 + wide) / 2, (1 + high) / 2)
+}
 
-                    // Right cluster: Aspect ratio, Flip, Rotate
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box {
-                            IconButton(
-                                onClick = { showAspectMenu = true },
-                                colors = IconButtonDefaults.iconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    contentColor = Color.White
-                                ),
-                                shape = CircleShape,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.AspectRatio,
-                                    contentDescription = stringResource(R.string.editor_aspect_ratio),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(32.dp).padding(6.dp)
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showAspectMenu,
-                                onDismissRequest = { showAspectMenu = false }
-                            ) {
-                                data class RatioOption(val label: String, val ratio: AspectRatio)
-                                val options = listOf(
-                                    RatioOption(stringResource(R.string.aspect_freeform), AspectRatio.Original),
-                                    RatioOption(stringResource(R.string.aspect_square), AspectRatio(1f)),
-                                    RatioOption("5:4", AspectRatio(5f / 4f)),
-                                    RatioOption("4:3", AspectRatio(4f / 3f)),
-                                    RatioOption("3:2", AspectRatio(3f / 2f)),
-                                    RatioOption("16:9", AspectRatio(16f / 9f)),
-                                    RatioOption("4:5", AspectRatio(4f / 5f)),
-                                    RatioOption("3:4", AspectRatio(3f / 4f)),
-                                    RatioOption("2:3", AspectRatio(2f / 3f)),
-                                    RatioOption("9:16", AspectRatio(9f / 16f))
-                                )
-                                options.forEach { option ->
-                                    val isSelected = selectedAspectRatio == option.ratio
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Text(option.label)
-                                                if (isSelected) {
-                                                    Icon(
-                                                        imageVector = Icons.Outlined.Check,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        onClick = {
-                                            selectedAspectRatio = option.ratio
-                                            showAspectMenu = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                        IconButton(
-                            onClick = onFlipH,
-                            colors = IconButtonDefaults.iconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = Color.White
-                            ),
-                            shape = CircleShape,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Flip,
-                                contentDescription = stringResource(R.string.editor_mirror),
-                                tint = Color.White,
-                                modifier = Modifier.size(32.dp).padding(6.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = onRotate90,
-                            colors = IconButtonDefaults.iconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = Color.White
-                            ),
-                            shape = CircleShape,
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.RotateRight,
-                                contentDescription = stringResource(R.string.editor_rotate_90),
-                                tint = Color.White,
-                                modifier = Modifier.size(32.dp).padding(6.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                cropState = cropState.copy(isCropping = true)
-                            },
-                            colors = IconButtonDefaults.iconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            shape = CircleShape,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Crop,
-                                contentDescription = stringResource(R.string.editor_apply_crop),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(32.dp).padding(6.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // ═══════════════════════════════════════════════════
-            // IMAGE AREA — fills available space
-            // ═══════════════════════════════════════════════════
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                SupportingPaneScaffold(
-                    directive = navigator.scaffoldDirective,
-                    value = navigator.scaffoldValue,
-                    modifier = Modifier
-                        .animateContentSize()
-                        .fillMaxSize(),
-                    mainPane = {
-                        ImageViewer(
-                            modifier = Modifier.fillMaxSize(),
-                            currentImage = currentImage,
-                            previewMatrix = previewMatrix,
-                            previewRotation = previewRotation,
-                            cropState = cropState,
-                            cropAspectRatio = selectedAspectRatio,
-                            showGridOverlay = showGridOverlay,
-                            showMarkup = isMarkupDrawing,
-                            paths = paths,
-                            currentPosition = currentPosition,
-                            previousPosition = previousPosition,
-                            drawMode = drawMode,
-                            currentPath = currentPath,
-                            currentPathProperty = currentPathProperty,
-                            isSupportingPanel = navigator.scaffoldValue[SupportingPaneScaffoldRole.Supporting] == PaneAdaptedValue.Expanded,
-                            onCropRect = {
-                                onCropRect(it)
-                                cropState = cropState.copy(isCropping = false)
-                            },
-                            addPath = addPath,
-                            clearPathsUndone = clearPathsUndone,
-                            setCurrentPosition = setCurrentPosition,
-                            setPreviousPosition = setPreviousPosition,
-                            setCurrentPath = setCurrentPath,
-                            setCurrentPathProperty = setCurrentPathProperty,
-                            applyDrawing = applyDrawing,
-                            onNavigateBack = { navController.popBackStack() },
-                            requestApply = requestMarkupApply,
-                            onApplyHandled = { requestMarkupApply = false },
-                            textAnnotations = textAnnotations,
-                            onTextAnnotationsChange = { textAnnotations = it },
-                            selectedTextIndex = selectedTextIndex,
-                            onSelectedTextIndexChange = { selectedTextIndex = it },
-                            vignetteIntensity = vignetteIntensity,
-                            blurRadius = blurRadius,
-                            sharpnessValue = sharpnessValue,
-                            previewRotation90 = previewRotation90,
-                            previewFlipH = previewFlipH
-                        )
-                    },
-                    supportingPane = {
-                        AnimatedPane(modifier = Modifier) {
-                            EditorNavigator(
-                                modifier = Modifier.animateContentSize(),
-                                navController = navController,
-                                appliedAdjustments = appliedAdjustments,
-                                targetImage = targetImage,
-                                targetUri = targetUri,
-                                onAdjustItemLongClick = onAdjustItemLongClick,
-                                onAdjustmentChange = onAdjustmentChange,
-                                onAdjustmentPreview = onAdjustmentPreview,
-                                onToggleFilter = onToggleFilter,
-                                drawMode = drawMode,
-                                setDrawMode = setDrawMode,
-                                drawType = drawType,
-                                setDrawType = setDrawType,
-                                currentPathProperty = currentPathProperty,
-                                setCurrentPathProperty = setCurrentPathProperty,
-                                filterIntensity = filterIntensity,
-                                onFilterIntensityChange = onFilterIntensityChange,
-                                activeFilterName = activeFilterName,
-                                isSupportingPanel = true,
-                                onRequestTextInput = onRequestTextInput,
-                                textAnnotations = textAnnotations,
-                                onTextAnnotationsChange = { textAnnotations = it },
-                                selectedTextIndex = selectedTextIndex
-                            )
-                        }
-                    }
-                )
-
-            }
-
-            // Spacing between image and bottom content
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // ═══════════════════════════════════════════════════
-            // BOTTOM SECTION — tool content + tab bar + markup controls
-            // ═══════════════════════════════════════════════════
+@Composable
+private fun LightTools(viewModel: EditViewModel) {
+    var light by rememberSaveable { mutableStateOf(Light.BRIGHTNESS) }
+    val value = viewModel.now.light[light] ?: 0f
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        GlassSlider(if (light.goBelow) value / 2 + 0.5f else value, Modifier.weight(1f), middle = if (light.goBelow) 0.5f else 0f, onDone = { viewModel.keep() }) {
+            val next = if (light.goBelow) (it - 0.5f) * 2 else it
+            viewModel.show(viewModel.now.copy(light = if (abs(next) < 0.03f) viewModel.now.light - light else viewModel.now.light + (light to next)))
+        }
+        Text("%.0f".format(value * 100), Modifier.widthIn(min = 34.dp), style = MaterialTheme.typography.labelMedium)
+    }
+    Tools {
+        Light.entries.forEach { one ->
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateContentSize(
-                        animationSpec = spring(
-                            stiffness = Spring.StiffnessHigh,
-                            visibilityThreshold = IntSize.VisibilityThreshold
-                        )
-                    )
+                Modifier.width(76.dp).pane(20.dp, if (one == light) GlassKind.CHOSEN else GlassKind.CHIP, if (one == light) LocalLook.current.accent else null).clip(RoundedCornerShape(20.dp)).selectable(one == light, role = Role.Tab) { light = one }.padding(vertical = 10.dp, horizontal = 4.dp),
+                Arrangement.spacedBy(5.dp),
+                Alignment.CenterHorizontally,
             ) {
-                // Tool content area (shown when on a tab, NOT the Editor home)
-                AnimatedVisibility(
-                    visible = navigator.scaffoldValue[SupportingPaneScaffoldRole.Supporting] == PaneAdaptedValue.Hidden
-                            && !showingEditorScreen,
-                    enter = enterAnimation,
-                    exit = exitAnimation
-                ) {
-                    EditorNavigator(
-                        modifier = Modifier
-                            .animateContentSize()
-                            .fillMaxWidth(),
-                        navController = navController,
-                        appliedAdjustments = appliedAdjustments,
-                        targetImage = targetImage,
-                        targetUri = targetUri,
-                        onAdjustItemLongClick = onAdjustItemLongClick,
-                        onAdjustmentChange = onAdjustmentChange,
-                        onAdjustmentPreview = onAdjustmentPreview,
-                        onToggleFilter = onToggleFilter,
-                        drawMode = drawMode,
-                        setDrawMode = setDrawMode,
-                        drawType = drawType,
-                        setDrawType = setDrawType,
-                        currentPathProperty = currentPathProperty,
-                        setCurrentPathProperty = setCurrentPathProperty,
-                        filterIntensity = filterIntensity,
-                        onFilterIntensityChange = onFilterIntensityChange,
-                        activeFilterName = activeFilterName,
-                        isSupportingPanel = false,
-                        onRequestTextInput = onRequestTextInput,
-                        textAnnotations = textAnnotations,
-                        onTextAnnotationsChange = { textAnnotations = it },
-                        selectedTextIndex = selectedTextIndex
-                    )
-                }
-
-                when {
-                    isMarkupDrawing -> {
-                        // Markup bottom bar: X | ↶ Reset ↷ | ✓
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // X cancel button
-                            IconButton(
-                                onClick = {
-                                    clearDrawing()
-                                    navController.popBackStack()
-                                },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .background(
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        shape = CircleShape
-                                    )
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = stringResource(R.string.editor_cancel_markup),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-
-                            // Center: ↶ "Markup" ↷  (+ "Add Text" when in text mode)
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                val undoEnabled by rememberedDerivedState(paths) { paths.isNotEmpty() }
-                                IconButton(
-                                    onClick = undoLastPath,
-                                    enabled = undoEnabled
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.Undo,
-                                        contentDescription = stringResource(R.string.editor_undo),
-                                        tint = if (undoEnabled) Color.White else Color.White.copy(alpha = 0.3f),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-
-                                if (drawMode == DrawMode.Text) {
-                                    TextButton(onClick = onRequestTextInput) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Add,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = stringResource(R.string.editor_add_text),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = Color.White
-                                        )
-                                    }
-                                } else {
-                                    Text(
-                                        text = stringResource(R.string.markup),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = Color.White
-                                    )
-                                }
-
-                                val redoEnabled by rememberedDerivedState(pathsUndone) { pathsUndone.isNotEmpty() }
-                                IconButton(
-                                    onClick = redoLastPath,
-                                    enabled = redoEnabled
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.Redo,
-                                        contentDescription = stringResource(R.string.editor_redo),
-                                        tint = if (redoEnabled) Color.White else Color.White.copy(alpha = 0.3f),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-
-                            // ✓ apply button
-                            IconButton(
-                                onClick = { requestMarkupApply = true },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .background(
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = CircleShape
-                                    )
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Check,
-                                    contentDescription = stringResource(R.string.editor_apply_markup),
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    navBackStackEntry?.destination?.hasRoute<EditorDestination.AdjustDetail>() == true -> {
-                        // Adjust detail bottom bar: "Done" centered pill
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Button(
-                                onClick = { navController.popBackStack() },
-                                shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.editor_done),
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-                        }
-                    }
-
-                    else -> {
-                        // Tab bar — visible on top-level tabs
-                        // Sync selectedTab when returning from a tool
-                        LaunchedEffect(navBackStackEntry) {
-                            val dest = navBackStackEntry?.destination
-                            val tab = when {
-                                dest?.hasRoute<EditorDestination.Lighting>() == true -> EditorItems.Lighting
-                                dest?.hasRoute<EditorDestination.Filters>() == true -> EditorItems.Filters
-                                dest?.hasRoute<EditorDestination.Markup>() == true -> EditorItems.Markup
-                                dest?.hasRoute<EditorDestination.Colour>() == true -> EditorItems.Colour
-                                dest?.hasRoute<EditorDestination.More>() == true -> EditorItems.More
-                                else -> null
-                            }
-                            if (tab != null) selectedTab = tab
-                        }
-                        EditorSelector(
-                            modifier = Modifier.fillMaxWidth(),
-                            selectedItem = selectedTab,
-                            isSupportingPanel = false,
-                            onItemClick = { editorItem ->
-                                // Commit filter when leaving the Filters section
-                                if (selectedTab == EditorItems.Filters && editorItem != EditorItems.Filters) {
-                                    commitFilter()
-                                }
-                                selectedTab = editorItem
-                                val dest = when (editorItem) {
-                                    EditorItems.Lighting -> EditorDestination.Lighting
-                                    EditorItems.Filters -> EditorDestination.Filters
-                                    EditorItems.Markup -> EditorDestination.Markup
-                                    EditorItems.Colour -> EditorDestination.Colour
-                                    EditorItems.More -> EditorDestination.More
-                                }
-                                navController.navigate(dest) {
-                                    popUpTo(EditorDestination.Editor) { inclusive = false }
-                                    launchSingleTop = true
-                                }
-                            }
-                        )
-                    }
-                }
+                val ink = if (one == light) LocalLook.current.onAccent else if (one in viewModel.now.light) MaterialTheme.colorScheme.primary else LocalLook.current.cardInk
+                Icon(one.icon, null, Modifier.size(22.dp), tint = ink)
+                Text(stringResource(one.label), color = ink, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+    }
+}
 
-        // Loading overlay
-        AnimatedVisibility(
-            visible = isSaving || isReverting || requestMarkupApply,
-            enter = enterAnimation,
-            exit = exitAnimation
-        ) {
-            Box(
-                modifier = Modifier
-                    .background(color = Color.Black.copy(alpha = 0.4f))
-                    .fillMaxSize(),
-                contentAlignment = Alignment.Center,
+@Composable
+private fun MoodTools(viewModel: EditViewModel, photo: Bitmap) {
+    val small = remember(photo) { photo.scale(max(1, 180 * photo.width / max(photo.width, photo.height)), max(1, 180 * photo.height / max(photo.width, photo.height))) }
+    val edits = viewModel.now
+    if (edits.mood != null) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        GlassSlider(edits.strength, Modifier.weight(1f), onDone = { viewModel.keep() }) { viewModel.show(viewModel.now.copy(strength = it)) }
+        Text("%.0f".format(edits.strength * 100), Modifier.widthIn(min = 34.dp), style = MaterialTheme.typography.labelMedium)
+    }
+    Tools {
+        (listOf(null) + Mood.entries).forEach { mood ->
+            val isOn = edits.mood == mood
+            Column(
+                Modifier.clip(RoundedCornerShape(20.dp)).selectable(isOn, role = Role.Tab) { viewModel.keep(viewModel.now.copy(mood = mood, strength = 1f)) }.padding(3.dp),
+                Arrangement.spacedBy(5.dp),
+                Alignment.CenterHorizontally,
             ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(48.dp),
-                    color = MaterialTheme.colorScheme.primary
-                )
+                val painter = remember { Painter() }
+                Canvas(Modifier.size(66.dp).clip(RoundedCornerShape(18.dp)).then(if (isOn) Modifier.border(2.5.dp, LocalLook.current.accent, RoundedCornerShape(18.dp)) else Modifier)) {
+                    val bigger = max(size.width / small.width, size.height / small.height)
+                    withTransform({
+                        translate((size.width - small.width * bigger) / 2, (size.height - small.height * bigger) / 2)
+                        scale(bigger, bigger, Offset.Zero)
+                    }) { drawIntoCanvas { painter.draw(it.nativeCanvas, small, Edits(mood = mood)) } }
+                }
+                Text(mood?.label ?: stringResource(R.string.mood_none), style = MaterialTheme.typography.labelSmall)
             }
         }
+    }
+}
 
-        // Text markup overlay
-        if (showTextOverlay) {
-            BackHandler { showTextOverlay = false }
-            TextMarkupOverlay(
-                onDone = { text, color ->
-                    textAnnotations = textAnnotations + TextAnnotation(
-                        text = text,
-                        color = color,
-                        position = Offset(0.1f, 0.45f)
-                    )
-                    showTextOverlay = false
-                },
-                onRemove = {
-                    showTextOverlay = false
-                }
-            )
-        }
-
-        // Revert dialog
-        if (showRevertDialog) {
-            AlertDialog(
-                onDismissRequest = { showRevertDialog = false },
-                title = { Text(stringResource(R.string.revert_to_original)) },
-                text = { Text(stringResource(R.string.revert_to_original_confirmation)) },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            showRevertDialog = false
-                            onRevertToOriginal()
-                        }
-                    ) {
-                        Text(stringResource(R.string.action_revert))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showRevertDialog = false }) {
-                        Text(stringResource(R.string.action_cancel))
-                    }
-                }
-            )
-        }
+@Composable
+private fun DrawTools(pen: Pen, onPen: (Pen) -> Unit, colour: Int, onColour: (Int) -> Unit, thick: Float, onThick: (Float) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val colourSheet = rememberAppBottomSheetState()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        val name = stringResource(R.string.colour)
+        Box(Modifier.size(38.dp).clip(CircleShape).background(Color(colour)).border(2.dp, LocalLook.current.cardInk.copy(alpha = 0.7f), CircleShape).clickable(role = Role.Button, onClickLabel = name) { scope.launch { colourSheet.show() } })
+        GlassSlider(thick, Modifier.weight(1f), onChange = onThick)
+        Box(Modifier.size(38.dp), Alignment.Center) { Box(Modifier.size(5.dp + 30.dp * thick).background(if (pen == Pen.ERASER) LocalLook.current.cardInk else Color(colour), CircleShape)) }
+    }
+    Tools { Pen.entries.forEach { one -> PillButton(stringResource(one.label), chosen = one == pen, icon = one.icon) { onPen(one) } } }
+    StateSheet(colourSheet) { close ->
+        SheetTitle(stringResource(R.string.colour))
+        PickColour(colour, onColour, Modifier.fillMaxWidth().padding(horizontal = 18.dp))
+        Answers(stringResource(R.string.ok), { close {} })
     }
 }

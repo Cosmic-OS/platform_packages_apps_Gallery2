@@ -1,10 +1,17 @@
+/*
+ * SPDX-FileCopyrightText: 2023-2026 IacobIacob01
+ * SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 package com.cosmic.gallery.core.workers
 
-import android.content.ContentResolver
-import android.content.ContentValues
 import android.content.Context
-import android.os.Build
+import android.net.Uri
 import android.provider.MediaStore
+import android.provider.MediaStore.MediaColumns
+import android.util.Log
+import androidx.core.content.contentValuesOf
 import androidx.core.net.toUri
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
@@ -12,153 +19,63 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.cosmic.gallery.core.util.ProgressThrottler
-import com.cosmic.gallery.feature_node.domain.model.Media
-import com.cosmic.gallery.feature_node.domain.util.getUri
+import com.cosmic.gallery.R
+import com.cosmic.gallery.core.openOriginal
+import com.cosmic.gallery.feature_node.data.data_source.PhoneStorage
+import com.cosmic.gallery.feature_node.domain.model.Media.UriMedia
+import com.cosmic.gallery.feature_node.domain.util.isVideo
+import com.cosmic.gallery.feature_node.presentation.util.tell
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
-import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
-fun <T : Media> WorkManager.copyMedia(vararg sets: Pair<T, String>) {
-    if (sets.isEmpty()) return
-    sets.toList().chunked(32).forEachIndexed { index, chunk ->
-        val uris = chunk.map { it.first.getUri().toString() }.toTypedArray()
-        val paths = chunk.map { it.second }.toTypedArray()
+private const val URIS = "uris"
+private const val PATH = "path"
+private const val VOLUME = "volume"
 
-        val request = OneTimeWorkRequestBuilder<MediaCopyWorker>()
-            .addTag("MediaCopyWorker")
-            .addTag("MediaCopyWorker_${index + 1}_${chunk.size}")
-            .setInputData(
-                workDataOf(
-                    "uris" to uris,
-                    "paths" to paths
-                )
-            )
-            .build()
-
-        enqueue(request)
-    }
+/** Copies one after the other, also when the gallery is left. What a work may be told is short, so many make several works. */
+fun WorkManager.copyMedia(uris: List<Uri>, path: String, volume: String) = uris.chunked(100).forEach { some ->
+    enqueue(OneTimeWorkRequestBuilder<MediaCopyWorker>().setInputData(workDataOf(URIS to some.map { it.toString() }.toTypedArray(), PATH to path, VOLUME to volume)).build())
 }
-
-
-fun WorkManager.copyMedia(
-    from: Media.UriMedia,
-    path: String,
-) = copyMedia(from to path)
 
 @HiltWorker
 class MediaCopyWorker @AssistedInject constructor(
-    @Assisted private val appContext: Context,
-    @Assisted private val params: WorkerParameters
-) : CoroutineWorker(appContext, params) {
+    @Assisted context: Context,
+    @Assisted params: WorkerParameters,
+    private val storage: PhoneStorage,
+) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val uris = params.inputData.getStringArray("uris") ?: return@withContext Result.failure()
-        val paths = params.inputData.getStringArray("paths") ?: return@withContext Result.failure()
-        if (uris.size != paths.size) return@withContext Result.failure()
-
-        val total = uris.size
-        val completed = AtomicInteger(0)
-        val throttler = ProgressThrottler()
-        // Track byte-level progress
-        val bytesTotal = AtomicInteger(0)
-        val bytesCopied = AtomicInteger(0)
-
-        // First, compute approximate total bytes (best-effort) to enable smoother progress.
-        uris.forEach { uriStr ->
-            try {
-                appContext.contentResolver.openAssetFileDescriptor(uriStr.toUri(), "r")?.use { afd ->
-                    val length = afd.length
-                    if (length > 0) bytesTotal.addAndGet(length.toInt().coerceAtMost(Int.MAX_VALUE))
-                }
-            } catch (_: Throwable) { /* ignore, fallback to per-file progress */ }
+        val path = inputData.getString(PATH) ?: return@withContext Result.failure()
+        val volume = inputData.getString(VOLUME) ?: MediaStore.VOLUME_EXTERNAL_PRIMARY
+        val media = storage.find(inputData.getStringArray(URIS).orEmpty().map { it.toUri() })
+        val failed = media.count { one ->
+            ensureActive()
+            runCatching { copy(one, path, volume) }.onFailure { Log.w("MediaCopyWorker", "Can't copy ${one.id}", it) }.isFailure
         }
-
-        val copyJobs = uris.zip(paths).map { (uriStr, relPath) ->
-            async {
-                if (!currentCoroutineContext().isActive || isStopped) return@async false
-                val uri = uriStr.toUri()
-                val result = copyOne(uri, relPath) { delta ->
-                    if (bytesTotal.get() > 0) {
-                        val newTotal = bytesCopied.addAndGet(delta)
-                        val pctBytes = ((newTotal.toFloat() / bytesTotal.get().toFloat()) * 100f).toInt().coerceIn(0, 100)
-                        throttler.emit(pctBytes) { value -> setProgress(workDataOf("progress" to value)) }
-                    }
-                }
-                val done = completed.incrementAndGet()
-                if (bytesTotal.get() == 0) {
-                    val pct = ((done.toFloat() / total.toFloat()) * 100f).toInt().coerceIn(0, 100)
-                    throttler.emit(pct) { value -> setProgress(workDataOf("progress" to value)) }
-                }
-                result
-            }
-        }
-
-        val results = copyJobs.map { it.await() }
-        when {
-            results.all { it } -> {
-                if (isActive) {
-                    setProgress(workDataOf("progress" to 100))
-                }
-                Result.success()
-            }
-
-            results.any { !it } -> Result.retry()
-            else -> Result.failure()
-        }
+        if (failed > 0) withContext(Dispatchers.Main) { applicationContext.tell(R.string.error_toast) }
+        Result.success()
     }
 
-    private suspend fun copyOne(src: android.net.Uri, relPath: String, onBytesCopied: suspend (Int) -> Unit = {}): Boolean =
-        withContext(Dispatchers.IO) {
-            val cr: ContentResolver = appContext.contentResolver
-            try {
-                val mediaType = cr.getType(src) ?: return@withContext false
-                val isVideo = mediaType.startsWith("video")
-                val targetUri = cr.insert(
-                    if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-                    else MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                    ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, src.lastPathSegment)
-                        put(MediaStore.MediaColumns.MIME_TYPE, mediaType)
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
-                        put(MediaStore.MediaColumns.IS_PENDING, 1)
-                    }
-                ) ?: return@withContext false
-
-                cr.openInputStream(src).use { input ->
-                    cr.openOutputStream(targetUri).use { output ->
-                        if (input != null && output != null) {
-                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read == -1) break
-                                output.write(buffer, 0, read)
-                                onBytesCopied(read)
-                            }
-                        }
-                    }
-                }
-
-                val updateValues = ContentValues().apply {
-                    put(MediaStore.MediaColumns.IS_PENDING, 0)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        put(
-                            MediaStore.MediaColumns.DATE_MODIFIED,
-                            System.currentTimeMillis() / 1000
-                        )
-                    }
-                }
-                return@withContext cr.update(targetUri, updateValues, null, null) > 0
-            } catch (e: IOException) {
-                if (e.message?.contains("ENOSPC") == true) return@withContext false  // will retry
-                return@withContext false
-            }
+    private fun copy(media: UriMedia, path: String, volume: String) {
+        val resolver = applicationContext.contentResolver
+        val at = if (media.isVideo) MediaStore.Video.Media.getContentUri(volume) else MediaStore.Images.Media.getContentUri(volume)
+        val made = resolver.insert(
+            at,
+            contentValuesOf(MediaColumns.DISPLAY_NAME to media.label, MediaColumns.MIME_TYPE to media.mimeType, MediaColumns.RELATIVE_PATH to path, MediaColumns.IS_PENDING to 1),
+        ) ?: throw IOException("No room")
+        try {
+            applicationContext.openOriginal(media.uri).use { from -> resolver.openOutputStream(made)!!.use { from.copyTo(it, 1 shl 16) } }
+            // The day it was taken is often only known from the file itself.
+            resolver.query(made, arrayOf(MediaColumns.DATA), null, null, null)?.use { if (it.moveToFirst()) File(it.getString(0)).setLastModified(media.timestamp * 1000) }
+            resolver.update(made, contentValuesOf(MediaColumns.IS_PENDING to 0), null, null)
+        } catch (e: Exception) {
+            resolver.delete(made, null, null)
+            throw e
         }
+    }
 }
-

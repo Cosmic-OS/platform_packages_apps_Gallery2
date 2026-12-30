@@ -1,56 +1,33 @@
+/*
+ * SPDX-FileCopyrightText: 2023-2026 IacobIacob01
+ * SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 package com.cosmic.gallery.feature_node.presentation.util
 
-
+import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.SharedTransitionScope.ResizeMode.Companion.scaleToBounds
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
-import com.cosmic.gallery.core.Settings
-import com.cosmic.gallery.feature_node.domain.model.Album
-import com.cosmic.gallery.feature_node.domain.model.Media
 
-context(namedSharedTransitionScope: SharedTransitionScope)
-@Composable
+/** Lets the picture that is called [key] grow from its place on one page to its place on the next. */
 @OptIn(ExperimentalSharedTransitionApi::class)
-fun <T: Media> Modifier.mediaSharedElement(
-    allowAnimation: Boolean = true,
-    media: T,
-    animatedVisibilityScope: AnimatedVisibilityScope
-): Modifier = mediaSharedElement(allowAnimation = allowAnimation, key = media.idLessKey, animatedVisibilityScope = animatedVisibilityScope)
-
-context(namedSharedTransitionScope: SharedTransitionScope)
 @Composable
-@OptIn(ExperimentalSharedTransitionApi::class)
-fun Modifier.mediaSharedElement(
-    allowAnimation: Boolean = true,
-    album: Album,
-    animatedVisibilityScope: AnimatedVisibilityScope
-): Modifier = mediaSharedElement(allowAnimation = allowAnimation, key = album.idLessKey, animatedVisibilityScope = animatedVisibilityScope)
-
-context(namedSharedTransitionScope: SharedTransitionScope)
-@Composable
-@OptIn(ExperimentalSharedTransitionApi::class)
-private fun Modifier.mediaSharedElement(
-    allowAnimation: Boolean = true,
-    key: String,
-    animatedVisibilityScope: AnimatedVisibilityScope
-): Modifier = with(namedSharedTransitionScope) {
-    val shouldAnimate by Settings.Misc.rememberSharedElements()
-    val boundsModifier = sharedBounds(
-        sharedContentState = rememberSharedContentState(key =  "media_$key"),
-        animatedVisibilityScope = animatedVisibilityScope,
-        enter = fadeIn(),
-        exit = fadeOut(),
-        resizeMode = scaleToBounds(contentScale = ContentScale.Crop),
-    )
-    return remember(shouldAnimate, allowAnimation) {
-        if (shouldAnimate && allowAnimation) boundsModifier else Modifier
+fun Modifier.shared(key: String, scope: SharedTransitionScope, animated: AnimatedVisibilityScope, isAllowed: Boolean = true): Modifier {
+    if (!isAllowed) return this
+    return with(scope) {
+        this@shared.sharedBounds(
+            rememberSharedContentState("photo_$key"),
+            animated,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.Crop),
+        )
     }
 }

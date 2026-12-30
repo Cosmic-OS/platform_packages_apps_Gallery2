@@ -1,81 +1,37 @@
 /*
  * SPDX-FileCopyrightText: 2023-2026 IacobIacob01
+ * SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
  * SPDX-License-Identifier: Apache-2.0
  */
 
 package com.cosmic.gallery.core.presentation.components
 
-import androidx.compose.foundation.Image
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.Circle
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.cosmic.gallery.feature_node.presentation.mediaview.rememberedDerivedState
+import com.cosmic.gallery.ui.theme.LocalLook
 
+/** Whether something is chosen: a small ball in the colour of the theme. */
 @Composable
-fun CheckBox(
-    modifier: Modifier = Modifier,
-    isChecked: Boolean,
-    number: Int? = null,
-    onCheck: (() -> Unit)? = null
-) {
-    val image = if (isChecked) Icons.Filled.CheckCircle else Icons.Outlined.Circle
-    val color = if (isChecked) MaterialTheme.colorScheme.primary
-    else MaterialTheme.colorScheme.onSurface
-    if (onCheck != null) {
-        IconButton(
-            onClick = onCheck,
-            modifier = modifier
-        ) {
-            Image(
-                imageVector = image,
-                colorFilter = ColorFilter.tint(color),
-                contentDescription = null
-            )
-        }
-    } else {
-        if (number != null) {
-            val sizeModifier by rememberedDerivedState(number) {
-                if (number > 99) {
-                    Modifier.padding(horizontal = 4.dp)
-                } else Modifier
-            }
-            Text(
-                text = "$number",
-                color = MaterialTheme.colorScheme.onPrimary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .padding(end = 4.dp)
-                    .defaultMinSize(24.dp, 24.dp)
-                    .background(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(100)
-                    )
-                    .then(sizeModifier)
-            )
-        } else {
-            Image(
-                imageVector = image,
-                colorFilter = ColorFilter.tint(color),
-                modifier = modifier,
-                contentDescription = null
-            )
-        }
+fun CheckBox(isChecked: Boolean, modifier: Modifier = Modifier) {
+    val look = LocalLook.current
+    val fill by animateColorAsState(if (isChecked) look.accent else Color.Black.copy(alpha = 0.22f), label = "fill")
+    val mark by animateFloatAsState(if (isChecked) 1f else 0f, label = "mark")
+    Box(modifier.background(fill, CircleShape).border(1.5.dp, Color.White.copy(alpha = if (isChecked) 0.4f else 0.9f), CircleShape), Alignment.Center) {
+        Icon(Icons.Rounded.Check, null, Modifier.size(16.dp).scale(mark), tint = look.onAccent)
     }
 }

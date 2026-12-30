@@ -1,103 +1,50 @@
 /*
  * SPDX-FileCopyrightText: 2023-2026 IacobIacob01
+ * SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
  * SPDX-License-Identifier: Apache-2.0
  */
 
 package com.cosmic.gallery.feature_node.data.data_source
 
-import androidx.room.AutoMigration
 import androidx.room.Database
-import androidx.room.DeleteColumn
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
-import androidx.room.migration.AutoMigrationSpec
 import com.cosmic.gallery.feature_node.domain.model.AlbumThumbnail
-import com.cosmic.gallery.feature_node.domain.model.Category
-import com.cosmic.gallery.feature_node.domain.model.EditedMedia
-import com.cosmic.gallery.feature_node.domain.model.IgnoredAlbum
-import com.cosmic.gallery.feature_node.domain.model.LockedAlbum
+import com.cosmic.gallery.feature_node.domain.model.HiddenAlbum
 import com.cosmic.gallery.feature_node.domain.model.ImageEmbedding
-import com.cosmic.gallery.feature_node.domain.model.Media
-import com.cosmic.gallery.feature_node.domain.model.MediaCategory
-import com.cosmic.gallery.feature_node.domain.model.MediaMetadataCore
-import com.cosmic.gallery.feature_node.domain.model.MediaMetadataFlags
-import com.cosmic.gallery.feature_node.domain.model.MediaMetadataVideo
-import com.cosmic.gallery.feature_node.domain.model.MediaVersion
+import com.cosmic.gallery.feature_node.domain.model.LockedAlbum
+import com.cosmic.gallery.feature_node.domain.model.MediaMetadata
 import com.cosmic.gallery.feature_node.domain.model.PinnedAlbum
-import com.cosmic.gallery.feature_node.domain.model.TimelineSettings
-import com.cosmic.gallery.feature_node.domain.model.Vault
 import com.cosmic.gallery.feature_node.domain.util.Converters
 
+/** What the gallery knows beyond what the phone's storage does. All of it can be made again, but for what albums were chosen for. */
 @Database(
     entities = [
         PinnedAlbum::class,
-        IgnoredAlbum::class,
-        Media.UriMedia::class,
-        MediaVersion::class,
-        TimelineSettings::class,
-        Media.ClassifiedMedia::class,
-        Media.EncryptedMedia2::class,
-        Vault::class,
-        MediaMetadataCore::class,
-        MediaMetadataVideo::class,
-        MediaMetadataFlags::class,
+        LockedAlbum::class,
+        HiddenAlbum::class,
         AlbumThumbnail::class,
+        MediaMetadata::class,
         ImageEmbedding::class,
-        Category::class,
-        MediaCategory::class,
-        EditedMedia::class,
-        LockedAlbum::class
     ],
-    version = 17,
-    exportSchema = true,
-    autoMigrations = [
-        AutoMigration(from = 1, to = 2),
-        AutoMigration(from = 2, to = 3),
-        AutoMigration(from = 3, to = 4),
-        AutoMigration(from = 4, to = 5),
-        AutoMigration(from = 5, to = 6),
-        AutoMigration(from = 6, to = 7),
-        AutoMigration(from = 7, to = 8),
-        AutoMigration(from = 8, to = 9),
-        AutoMigration(from = 9, to = 10),
-        AutoMigration(from = 10, to = 11),
-        AutoMigration(from = 11, to = 12),
-        // Migration 12 to 13 is handled manually in IgnoredAlbumMigration.kt
-        AutoMigration(from = 13, to = 14),
-        AutoMigration(from = 14, to = 15, spec = InternalDatabase.RemoveIconEmojiMigration::class),
-        AutoMigration(from = 15, to = 16),
-        AutoMigration(from = 16, to = 17),
-    ]
+    version = 1,
 )
 @TypeConverters(Converters::class)
 abstract class InternalDatabase : RoomDatabase() {
 
-    @DeleteColumn(tableName = "categories", columnName = "iconEmoji")
-    class RemoveIconEmojiMigration : AutoMigrationSpec
-
     abstract fun getPinnedDao(): PinnedDao
-
-    abstract fun getBlacklistDao(): BlacklistDao
-
-    abstract fun getMediaDao(): MediaDao
-
-    abstract fun getClassifierDao(): ClassifierDao
-
-    abstract fun getVaultDao(): VaultDao
-
-    abstract fun getMetadataDao(): MetadataDao
-
-    abstract fun getAlbumThumbnailDao(): AlbumThumbnailDao
-
-    abstract fun getImageEmbeddingDao(): ImageEmbeddingDao
-
-    abstract fun getCategoryDao(): CategoryDao
-
-    abstract fun getEditHistoryDao(): EditHistoryDao
 
     abstract fun getLockedAlbumDao(): LockedAlbumDao
 
+    abstract fun getHiddenAlbumDao(): HiddenAlbumDao
+
+    abstract fun getAlbumThumbnailDao(): AlbumThumbnailDao
+
+    abstract fun getMetadataDao(): MetadataDao
+
+    abstract fun getImageEmbeddingDao(): ImageEmbeddingDao
+
     companion object {
-        const val NAME = "internal_db"
+        const val NAME = "gallery.db"
     }
 }

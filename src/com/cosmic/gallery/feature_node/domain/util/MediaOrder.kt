@@ -7,6 +7,7 @@ package com.cosmic.gallery.feature_node.domain.util
 
 import com.cosmic.gallery.feature_node.domain.model.Album
 import com.cosmic.gallery.feature_node.domain.model.Media
+import java.util.Date
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 

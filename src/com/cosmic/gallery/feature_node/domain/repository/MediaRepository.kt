@@ -1,269 +1,203 @@
 /*
  * SPDX-FileCopyrightText: 2023-2026 IacobIacob01
+ * SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
  * SPDX-License-Identifier: Apache-2.0
  */
 
 package com.cosmic.gallery.feature_node.domain.repository
 
+import android.app.PendingIntent
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
 import android.net.Uri
+import android.provider.MediaStore
+import android.provider.MediaStore.MediaColumns
+import android.util.Log
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
-import androidx.datastore.preferences.core.Preferences
-import com.cosmic.gallery.core.Resource
-import com.cosmic.gallery.feature_node.data.data_source.CategoryWithMediaCount
-import com.cosmic.gallery.feature_node.domain.model.Album
+import androidx.compose.ui.graphics.vector.path
+import androidx.core.content.contentValuesOf
+import androidx.core.graphics.createBitmap
+import androidx.exifinterface.media.ExifInterface
+import androidx.work.WorkManager
+import com.cosmic.gallery.core.Settings
+import com.cosmic.gallery.core.workers.copyMedia
+import com.cosmic.gallery.feature_node.data.data_source.InternalDatabase
+import com.cosmic.gallery.feature_node.data.data_source.MetadataReader
+import com.cosmic.gallery.feature_node.data.data_source.PhoneStorage
 import com.cosmic.gallery.feature_node.domain.model.AlbumThumbnail
-import com.cosmic.gallery.feature_node.domain.model.Category
-import com.cosmic.gallery.feature_node.domain.model.IgnoredAlbum
-import com.cosmic.gallery.feature_node.domain.model.ImageEmbedding
-import com.cosmic.gallery.feature_node.domain.model.Media
-import com.cosmic.gallery.feature_node.domain.model.Media.ClassifiedMedia
-import com.cosmic.gallery.feature_node.domain.model.Media.UriMedia
-import com.cosmic.gallery.feature_node.domain.model.MediaCategory
-import com.cosmic.gallery.feature_node.domain.model.MediaMetadata
+import com.cosmic.gallery.feature_node.domain.model.HiddenAlbum
 import com.cosmic.gallery.feature_node.domain.model.LockedAlbum
+import com.cosmic.gallery.feature_node.domain.model.Media
+import com.cosmic.gallery.feature_node.domain.model.Media.UriMedia
+import com.cosmic.gallery.feature_node.domain.model.MediaMetadata
 import com.cosmic.gallery.feature_node.domain.model.PinnedAlbum
-import com.cosmic.gallery.feature_node.domain.model.TimelineSettings
-import com.cosmic.gallery.feature_node.domain.model.Vault
-import com.cosmic.gallery.feature_node.domain.util.MediaOrder
-import com.cosmic.gallery.feature_node.presentation.picker.AllowedMedia
+import com.cosmic.gallery.feature_node.domain.util.getUri
+import com.cosmic.gallery.feature_node.domain.util.isFavorite
+import com.cosmic.gallery.feature_node.domain.util.isVideo
+import com.cosmic.gallery.feature_node.domain.util.volume
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.ByteArrayOutputStream
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-interface MediaRepository {
+/** What can be done to photos, videos and albums. Whatever takes something from the user asks the user first. */
+@Singleton
+class MediaRepository @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val storage: PhoneStorage,
+    private val database: InternalDatabase,
+    private val reader: MetadataReader,
+    private val workManager: WorkManager,
+) {
+    private val resolver = context.contentResolver
 
-    suspend fun updateInternalDatabase()
+    // Albums
 
-    fun getMedia(): Flow<Resource<List<UriMedia>>>
+    fun getPinnedAlbums(): Flow<List<PinnedAlbum>> = database.getPinnedDao().getPinnedAlbums()
 
-    fun getCompleteMedia(): Flow<Resource<List<UriMedia>>>
+    suspend fun insertPinnedAlbum(album: PinnedAlbum) = database.getPinnedDao().insertPinnedAlbum(album)
 
-    fun getMediaByType(allowedMedia: AllowedMedia): Flow<Resource<List<UriMedia>>>
+    suspend fun removePinnedAlbum(album: PinnedAlbum) = database.getPinnedDao().removePinnedAlbum(album)
 
-    fun getFavorites(mediaOrder: MediaOrder): Flow<Resource<List<UriMedia>>>
+    fun getLockedAlbums(): Flow<List<LockedAlbum>> = database.getLockedAlbumDao().getLockedAlbums()
 
-    fun getTrashed(): Flow<Resource<List<UriMedia>>>
+    suspend fun insertLockedAlbum(album: LockedAlbum) = database.getLockedAlbumDao().insertLockedAlbum(album)
 
-    fun getAlbums(mediaOrder: MediaOrder): Flow<Resource<List<Album>>>
+    suspend fun removeLockedAlbum(album: LockedAlbum) = database.getLockedAlbumDao().removeLockedAlbum(album)
 
-    fun getAlbum(albumId: Long): Flow<Resource<Album>>
+    fun getHiddenAlbums(): Flow<List<Long>> = database.getHiddenAlbumDao().getHidden()
 
-    suspend fun insertPinnedAlbum(pinnedAlbum: PinnedAlbum)
+    suspend fun setHidden(id: Long, hidden: Boolean) = with(database.getHiddenAlbumDao()) { if (hidden) hide(HiddenAlbum(id)) else show(HiddenAlbum(id)) }
 
-    suspend fun removePinnedAlbum(pinnedAlbum: PinnedAlbum)
+    fun getAlbumThumbnails(): Flow<List<AlbumThumbnail>> = database.getAlbumThumbnailDao().getAlbumThumbnailsFlow()
 
-    fun getPinnedAlbums(): Flow<List<PinnedAlbum>>
+    fun hasAlbumThumbnail(id: Long): Flow<Boolean> = database.getAlbumThumbnailDao().hasAlbumThumbnail(id)
 
-    suspend fun insertLockedAlbum(lockedAlbum: LockedAlbum)
+    suspend fun updateAlbumThumbnail(id: Long, cover: Uri) = database.getAlbumThumbnailDao().updateAlbumThumbnail(AlbumThumbnail(id, cover))
 
-    suspend fun removeLockedAlbum(lockedAlbum: LockedAlbum)
+    suspend fun deleteAlbumThumbnail(id: Long) = database.getAlbumThumbnailDao().deleteAlbumThumbnail(id)
 
-    fun getLockedAlbums(): Flow<List<LockedAlbum>>
+    // Photos and videos
 
-    suspend fun addBlacklistedAlbum(ignoredAlbum: IgnoredAlbum)
-
-    suspend fun removeBlacklistedAlbum(ignoredAlbum: IgnoredAlbum)
-
-    fun getBlacklistedAlbums(): Flow<List<IgnoredAlbum>>
-
-    suspend fun getBlacklistedAlbumsAsync(): List<IgnoredAlbum>
-
-    fun getMediaByAlbumId(albumId: Long): Flow<Resource<List<UriMedia>>>
-
-    fun getMediaByAlbumIdWithType(
-        albumId: Long,
-        allowedMedia: AllowedMedia
-    ): Flow<Resource<List<UriMedia>>>
-
-    fun getAlbumsWithType(allowedMedia: AllowedMedia): Flow<Resource<List<Album>>>
-
-    fun getMediaListByUris(listOfUris: List<Uri>, reviewMode: Boolean, onlyMatching: Boolean = false): Flow<Resource<List<UriMedia>>>
-
-    suspend fun <T: Media> toggleFavorite(
-        result: ActivityResultLauncher<IntentSenderRequest>,
-        mediaList: List<T>,
-        favorite: Boolean
-    )
-
-    suspend fun <T: Media> trashMedia(
-        result: ActivityResultLauncher<IntentSenderRequest>,
-        mediaList: List<T>,
-        trash: Boolean
-    )
-
-    suspend fun <T: Media> copyMedia(
-        from: T,
-        path: String
-    )
-
-    suspend fun <T: Media> copyMedia(vararg sets: Pair<T, String>)
-
-    suspend fun <T: Media> deleteMedia(
-        result: ActivityResultLauncher<IntentSenderRequest>,
-        mediaList: List<T>
-    )
-
-    suspend fun <T: Media> renameMedia(
-        media: T,
-        newName: String
-    ): Boolean
-
-    suspend fun <T: Media> moveMedia(
-        media: T,
-        newPath: String
-    ): Boolean
-
-    suspend fun <T: Media> deleteMediaMetadata(media: T): Boolean
-
-    suspend fun <T: Media> deleteMediaGPSMetadata(media: T): Boolean
-
-    suspend fun <T: Media> updateMediaDescription(
-        media: T,
-        description: String
-    ): Boolean
-
-    suspend fun saveImage(
-        bitmap: Bitmap,
-        format: Bitmap.CompressFormat,
-        mimeType: String,
-        relativePath: String,
-        displayName: String
-    ): Uri?
-
-    suspend fun overrideImage(
-        uri: Uri,
-        bitmap: Bitmap,
-        format: Bitmap.CompressFormat,
-        mimeType: String,
-        relativePath: String,
-        displayName: String
-    ): Boolean
-
-    fun getVaults(): Flow<Resource<List<Vault>>>
-
-    suspend fun createVault(
-        vault: Vault,
-        transferable: Boolean = false,
-        onSuccess: () -> Unit,
-        onFailed: (reason: String) -> Unit
-    )
-
-    suspend fun deleteVault(
-        vault: Vault,
-        onSuccess: () -> Unit,
-        onFailed: (reason: String) -> Unit
-    )
-
-    fun getEncryptedMedia(vault: Vault?): Flow<Resource<List<UriMedia>>>
-
-    suspend fun <T: Media> addMedia(vault: Vault, media: T): Boolean
-
-    suspend fun <T: Media> restoreMedia(vault: Vault, media: T): Boolean
-
-    suspend fun <T: Media> deleteEncryptedMedia(vault: Vault, media: T): Boolean
-
-    suspend fun deleteAllEncryptedMedia(
-        vault: Vault,
-        onSuccess: () -> Unit,
-        onFailed: (failedFiles: List<File>) -> Unit
-    ): Boolean
-
-    suspend fun getUnmigratedVaultMediaSize(): Int
-
-    suspend fun importPortableVault(
-        vault: Vault,
-        base64Key: String,
-        force: Boolean = false
-    ): Boolean
-
-    suspend fun migrateVaultToPortable(
-        vault: Vault,
-        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
-    ): Boolean
-
-    suspend fun migrateVault()
-
-    suspend fun restoreVault(vault: Vault)
-
-    fun getTimelineSettings(): Flow<TimelineSettings?>
-
-    suspend fun updateTimelineSettings(settings: TimelineSettings)
-
-    fun <Result> getSetting(key: Preferences.Key<Result>, defaultValue: Result): Flow<Result>
-
-    // ============ Legacy Classification (to be deprecated) ============
-    fun getClassifiedCategories(): Flow<List<String>>
-
-    fun getClassifiedMediaByCategory(category: String?): Flow<List<ClassifiedMedia>>
-
-    fun getClassifiedMediaByMostPopularCategory(): Flow<List<ClassifiedMedia>>
-
-    fun getCategoriesWithMedia(): Flow<List<ClassifiedMedia>>
-
-    fun getClassifiedMediaCount(): Flow<Int>
-
-    fun getClassifiedMediaCountAtCategory(category: String): Flow<Int>
-
-    fun getClassifiedMediaThumbnailByCategory(category: String): Flow<ClassifiedMedia?>
-
-    suspend fun getCategoryForMediaId(mediaId: Long): String?
-    suspend fun changeCategory(mediaId: Long, newCategory: String)
-
-    suspend fun deleteClassifications()
-
-    // ============ New Category System ============
-    
-    // Category CRUD
-    suspend fun createCategory(category: Category): Long
-    suspend fun updateCategory(category: Category)
-    suspend fun deleteCategory(categoryId: Long)
-    fun getCategory(categoryId: Long): Flow<Category?>
-    suspend fun getCategoryAsync(categoryId: Long): Category?
-    fun getAllCategories(): Flow<List<Category>>
-    suspend fun getAllCategoriesAsync(): List<Category>
-    fun getCategoriesWithMediaCount(): Flow<List<CategoryWithMediaCount>>
-    fun getCategoryCount(): Flow<Int>
-    fun getTopCategories(limit: Int = 10): Flow<List<CategoryWithMediaCount>>
-    
-    // Category settings
-    suspend fun updateCategoryThreshold(categoryId: Long, threshold: Float)
-    suspend fun updateCategoryName(categoryId: Long, name: String)
-    suspend fun toggleCategoryPinned(categoryId: Long, isPinned: Boolean)
-    
-    // Media-Category associations
-    fun getMediaIdsInCategory(categoryId: Long): Flow<List<Long>>
-    suspend fun getMediaIdsInCategoryAsync(categoryId: Long): List<Long>
-    fun getCategoriesForMedia(mediaId: Long): Flow<List<Category>>
-    suspend fun addMediaToCategory(mediaId: Long, categoryId: Long, similarity: Float = 1f, isManual: Boolean = true)
-    suspend fun removeMediaFromCategory(mediaId: Long, categoryId: Long)
-    fun getMediaCountInCategory(categoryId: Long): Flow<Int>
-    fun getThumbnailMediaIdForCategory(categoryId: Long): Flow<Long?>
-    
-    // Category initialization and management
-    suspend fun initializeDefaultCategories()
-    suspend fun resetCategoryData()
-
-    fun getMetadata(): Flow<List<MediaMetadata>>
-
-    fun getMetadata(media: Media): Flow<MediaMetadata>
-
-    suspend fun updateAlbumThumbnail(albumId: Long, thumbnail: Uri)
-
-    suspend fun deleteAlbumThumbnail(albumId: Long)
-
-    fun getAlbumThumbnail(albumId: Long): Flow<AlbumThumbnail?>
-
-    fun getAlbumThumbnails(): Flow<List<AlbumThumbnail>>
-
-    fun hasAlbumThumbnail(albumId: Long): Flow<Boolean>
-
-    suspend fun collectMetadataFor(media: Media)
-
-    suspend fun addImageEmbedding(imageEmbedding: ImageEmbedding)
-
-    suspend fun getRecord(id: Long): ImageEmbedding?
-
-    fun getImageEmbeddings(): Flow<List<ImageEmbedding>>
-
+    suspend fun find(uris: List<Uri>): List<UriMedia> = storage.find(uris)
+
+    private fun ActivityResultLauncher<IntentSenderRequest>.ask(request: PendingIntent) = launch(IntentSenderRequest.Builder(request.intentSender).build())
+
+    private val <T : Media> List<T>.uris get() = map { it.getUri() }
+
+    fun <T : Media> toggleFavorite(result: ActivityResultLauncher<IntentSenderRequest>, media: List<T>) {
+        if (media.isEmpty()) return
+        val all = media.all { it.isFavorite }
+        result.ask(MediaStore.createFavoriteRequest(resolver, media.filter { it.isFavorite == all }.uris, !all))
+    }
+
+    /** Puts [media] into the bin or takes it out of there. Without a bin, it is deleted. */
+    suspend fun <T : Media> trashMedia(result: ActivityResultLauncher<IntentSenderRequest>, media: List<T>, trash: Boolean = true) {
+        if (media.isEmpty()) return
+        if (trash && !Settings.Misc.getTrashEnabled(context).first()) return deleteMedia(result, media)
+        result.ask(MediaStore.createTrashRequest(resolver, media.uris, trash))
+    }
+
+    fun <T : Media> deleteMedia(result: ActivityResultLauncher<IntentSenderRequest>, media: List<T>) = deleteUris(result, media.uris)
+
+    fun deleteUris(result: ActivityResultLauncher<IntentSenderRequest>, uris: List<Uri>) {
+        if (uris.isNotEmpty()) result.ask(MediaStore.createDeleteRequest(resolver, uris))
+    }
+
+    /** Goes on in the background. [volume] is the storage that [path] is on, null for that of the phone. */
+    fun copyMedia(media: List<Media>, path: String, volume: String?) = workManager.copyMedia(media.map { it.getUri() }, path, volume ?: MediaStore.VOLUME_EXTERNAL_PRIMARY)
+
+    /** Most photos only have to say which way up they are. Those that can't are drawn anew. */
+    suspend fun rotateImage(media: Media, degrees: Int): Boolean {
+        if (media.mimeType == "image/jpeg" || media.mimeType == "image/webp") return changeExif(media) { rotate(degrees) }
+        if (media.mimeType != "image/png") return false
+        return withContext(Dispatchers.IO) {
+            try {
+                val now = ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, media.getUri())) { decoder, _, _ -> decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE }
+                val turned = Bitmap.createBitmap(now, 0, 0, now.width, now.height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
+                val bytes = ByteArrayOutputStream().also { turned.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+                resolver.openOutputStream(media.getUri(), "wt")!!.use { it.write(bytes) }
+                true
+            } catch (e: Exception) {
+                Log.w(TAG, "Can't turn ${media.id}", e)
+                false
+            }
+        }
+    }
+
+    private suspend fun change(media: Media, vararg values: Pair<String, Any?>): Boolean = withContext(Dispatchers.IO) {
+        try {
+            resolver.update(media.getUri(), contentValuesOf(*values), null) > 0
+        } catch (e: Exception) {
+            Log.w(TAG, "Can't change ${media.id}", e)
+            false
+        }
+    }
+
+    suspend fun <T : Media> renameMedia(media: T, name: String) = change(media, MediaColumns.DISPLAY_NAME to name)
+
+    suspend fun <T : Media> moveMedia(media: T, path: String) = change(media, MediaColumns.RELATIVE_PATH to path)
+
+    // What they say about themselves
+
+    fun getMetadata(): Flow<List<MediaMetadata>> = database.getMetadataDao().getAll()
+
+    fun getMetadata(media: Media): Flow<MediaMetadata?> = database.getMetadataDao().get(media.id)
+
+    suspend fun collectMetadataFor(media: Media) {
+        // It may have just been changed, and then it is no longer what [media] says.
+        val now = find(listOf(media.getUri())).firstOrNull() ?: media
+        reader.read(now)?.let { database.getMetadataDao().add(listOf(it)) }
+    }
+
+    private suspend fun changeExif(media: Media, what: ExifInterface.() -> Unit): Boolean = withContext(Dispatchers.IO) {
+        try {
+            resolver.openFileDescriptor(media.getUri(), "rw")!!.use { ExifInterface(it.fileDescriptor).apply(what).saveAttributes() }
+            collectMetadataFor(media)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Can't change what ${media.id} says", e)
+            false
+        }
+    }
+
+    suspend fun <T : Media> deleteMediaGPSMetadata(media: T) = changeExif(media) { PLACE.forEach { setAttribute(it, null) } }
+
+    /** Videos have no place for a description, theirs is only known to the gallery. */
+    suspend fun <T : Media> updateMediaDescription(media: T, text: String): Boolean {
+        if (!media.isVideo) return changeExif(media) { setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, text) }
+        database.getMetadataDao().describe(media.id, text)
+        return true
+    }
+
+    // Edited photos
+
+    private companion object {
+        const val TAG = "MediaRepository"
+        val PLACE = listOf(
+            ExifInterface.TAG_GPS_LATITUDE,
+            ExifInterface.TAG_GPS_LATITUDE_REF,
+            ExifInterface.TAG_GPS_LONGITUDE,
+            ExifInterface.TAG_GPS_LONGITUDE_REF,
+            ExifInterface.TAG_GPS_ALTITUDE,
+            ExifInterface.TAG_GPS_ALTITUDE_REF,
+            ExifInterface.TAG_GPS_TIMESTAMP,
+            ExifInterface.TAG_GPS_DATESTAMP,
+            ExifInterface.TAG_GPS_PROCESSING_METHOD,
+            ExifInterface.TAG_GPS_AREA_INFORMATION,
+            ExifInterface.TAG_GPS_DEST_LATITUDE,
+            ExifInterface.TAG_GPS_DEST_LATITUDE_REF,
+            ExifInterface.TAG_GPS_DEST_LONGITUDE,
+            ExifInterface.TAG_GPS_DEST_LONGITUDE_REF,
+        )
+    }
 }

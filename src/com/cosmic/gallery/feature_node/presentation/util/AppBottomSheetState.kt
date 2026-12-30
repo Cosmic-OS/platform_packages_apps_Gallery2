@@ -5,6 +5,7 @@
 
 package com.cosmic.gallery.feature_node.presentation.util
 
+import androidx.annotation.OptIn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
@@ -18,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.view.isVisible
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -15,13 +15,8 @@ interface AlbumThumbnailDao {
     @Query("DELETE FROM album_thumbnail WHERE albumId = :albumId")
     suspend fun deleteAlbumThumbnail(albumId: Long)
 
-    @Query("SELECT * FROM album_thumbnail WHERE albumId = :albumId")
-    fun getAlbumThumbnail(albumId: Long): Flow<AlbumThumbnail?>
     @Query("SELECT EXISTS(SELECT * FROM album_thumbnail WHERE albumId = :albumId) LIMIT 1")
     fun hasAlbumThumbnail(albumId: Long): Flow<Boolean>
-
-    @Query("SELECT * FROM album_thumbnail")
-    suspend fun getAlbumThumbnails(): List<AlbumThumbnail>
 
     @Query("SELECT * FROM album_thumbnail")
     fun getAlbumThumbnailsFlow(): Flow<List<AlbumThumbnail>>

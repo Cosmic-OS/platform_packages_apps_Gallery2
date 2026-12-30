@@ -1,29 +1,35 @@
+/*
+ * SPDX-FileCopyrightText: 2023-2026 IacobIacob01
+ * SPDX-FileCopyrightText: 2026 The Cosmic-OS Project
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 package com.cosmic.gallery.core
 
-import com.cosmic.gallery.feature_node.domain.model.Media
-import com.cosmic.gallery.feature_node.domain.model.MediaState
+import androidx.compose.runtime.staticCompositionLocalOf
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 
-interface MediaSelector {
-    val selectedMedia: MutableStateFlow<Set<Long>>
-    val isSelectionActive: MutableStateFlow<Boolean>
+val LocalMediaSelector = staticCompositionLocalOf<MediaSelector> { error("Not in the gallery") }
 
-    fun clearSelection()
+/** Which photos are chosen just now. */
+@Singleton
+class MediaSelector @Inject constructor() {
 
-    fun <T: Media> toggleSelection(
-        mediaState: MediaState<T>,
-        index: Int
-    )
+    val selectedMedia = MutableStateFlow<Set<Long>>(emptySet())
+    val isSelectionActive = MutableStateFlow(false)
 
-    fun addToSelection(
-        list: List<Long>
-    )
+    fun rawUpdateSelection(ids: Set<Long>) {
+        selectedMedia.value = ids
+        isSelectionActive.value = ids.isNotEmpty()
+    }
 
-    fun removeFromSelection(
-        list: List<Long>
-    )
+    fun toggle(id: Long) = rawUpdateSelection(selectedMedia.value.let { if (id in it) it - id else it + id })
 
-    fun rawUpdateSelection(
-        list: Set<Long>
-    )
+    fun addToSelection(ids: Collection<Long>) = rawUpdateSelection(selectedMedia.value + ids)
+
+    fun removeFromSelection(ids: Collection<Long>) = rawUpdateSelection(selectedMedia.value - ids.toSet())
+
+    fun clearSelection() = rawUpdateSelection(emptySet())
 }
