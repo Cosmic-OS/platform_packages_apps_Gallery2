@@ -23,7 +23,7 @@
     <string name="select_all">Select all</string>
     <string name="back_cd">Back</string>
     <string name="settings_title">Settings</string>
-    <string name="move_album_to_trash">Move album to trash</string>
+    <string name="move_album_to_trash">Move album to the bin</string>
     <string name="unpin">Unpin</string>
     <string name="pin">Pin</string>
     <string name="nav_timeline">Photos</string>
