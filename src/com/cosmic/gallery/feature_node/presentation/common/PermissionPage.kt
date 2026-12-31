@@ -64,7 +64,7 @@ fun WithPhotos(content: @Composable () -> Unit) {
         wasRefused = !context.maySeePhotos() && activity?.shouldShowRequestPermissionRationale(PERMISSIONS[0]) == false
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        OnGlass { Box(Modifier.size(96.dp).pane(48.dp), Alignment.Center) { Icon(Icons.Outlined.PhotoLibrary, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary) } }
+        OnGlass { Box(Modifier.size(96.dp).pane(48.dp), Alignment.Center) { Icon(Icons.Outlined.PhotoLibrary, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.onSurface) } }
         Text(stringResource(R.string.app_name), Modifier.padding(top = 22.dp), style = MaterialTheme.typography.headlineMedium)
         Text(
             stringResource(R.string.permission_line),

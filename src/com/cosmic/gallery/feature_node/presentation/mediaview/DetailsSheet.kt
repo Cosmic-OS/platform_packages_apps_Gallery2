@@ -123,7 +123,7 @@ fun DetailsSheet(state: AppBottomSheetState, media: Media.UriMedia, viewModel: M
                 if (media.canMakeActions) {
                     Tile(Icons.AutoMirrored.Outlined.DriveFileMove, R.string.move) { close { scope.launch { moveSheet.show() } } }
                     Tile(Icons.Outlined.CopyAll, R.string.copy) { close { scope.launch { copySheet.show() } } }
-                    Tile(Icons.Outlined.Lock, R.string.lock_away) { close { scope.launch { vaultSheet.show() } } }
+                    Tile(Icons.Outlined.Lock, R.string.vault) { close { scope.launch { vaultSheet.show() } } }
                 }
                 if (media.isImage) {
                     if (media.canMakeActions && media.mimeType in listOf("image/jpeg", "image/webp", "image/png")) Tile(Icons.AutoMirrored.Outlined.RotateRight, R.string.rotate) {
@@ -180,7 +180,7 @@ private fun Tile(icon: ImageVector, name: Int, onClick: () -> Unit) = Column(
     Arrangement.spacedBy(7.dp),
     Alignment.CenterHorizontally,
 ) {
-    Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+    Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
     Text(stringResource(name), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 

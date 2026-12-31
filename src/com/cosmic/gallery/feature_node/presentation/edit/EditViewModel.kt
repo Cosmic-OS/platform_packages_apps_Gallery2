@@ -32,6 +32,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -142,7 +146,7 @@ class EditViewModel @Inject constructor(
                     done.compress(if (kind == "image/png") Bitmap.CompressFormat.PNG else if (kind == "image/webp") Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.JPEG, 95, it)
                 }
                 done.recycle()
-                tellTheSame(from, file)
+                tellTheSame(from, known, file)
                 if (!asCopy && known != null) {
                     originals.keep(known.id, known.uri)
                     resolver.openOutputStream(known.uri, "wt")!!.use { to -> file.inputStream().use { it.copyTo(to) } }
@@ -177,10 +181,16 @@ class EditViewModel @Inject constructor(
     }
 
     /** Writes into [file] when, where and with what the photo at [from] was taken. */
-    private fun tellTheSame(from: Uri, file: File) = try {
+    private fun tellTheSame(from: Uri, known: UriMedia?, file: File) = try {
         val old = context.openOriginal(from).use { ExifInterface(it) }
         with(ExifInterface(file)) {
             TOLD.forEach { tag -> old.getAttribute(tag)?.let { setAttribute(tag, it) } }
+            // Without a time of its own it would count as taken now, and leave its place among the others.
+            if (getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) == null && known != null && known.definedTimestamp > 0) {
+                val taken = Instant.ofEpochSecond(known.definedTimestamp).atZone(ZoneId.systemDefault())
+                setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, taken.format(DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ROOT)))
+                setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, taken.offset.id.let { if (it == "Z") "+00:00" else it })
+            }
             setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
             saveAttributes()
         }
