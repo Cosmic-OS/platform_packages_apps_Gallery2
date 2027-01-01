@@ -5,7 +5,9 @@
 
 package com.cosmic.gallery.ui.glass
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -20,6 +22,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,12 +75,13 @@ fun Answers(yes: String, onYes: () -> Unit, no: String? = null, onNo: () -> Unit
 fun PillButton(text: String, modifier: Modifier = Modifier, chosen: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null, onClick: () -> Unit) {
     val look = LocalLook.current
     val ink = if (chosen) look.onAccent else LocalContentColor.current
+    val touch = remember { MutableInteractionSource() }
     Row(
         modifier
             .height(50.dp)
-            .pane(25.dp, if (chosen) GlassKind.CHOSEN else GlassKind.CHIP, if (chosen) look.accent else null)
+            .pane(25.dp, if (chosen) GlassKind.CHOSEN else GlassKind.CHIP, if (chosen) look.accent else null, touch)
             .clip(RoundedCornerShape(25.dp))
-            .clickable(enabled, role = Role.Button, onClick = onClick)
+            .clickable(touch, LocalIndication.current, enabled, role = Role.Button, onClick = onClick)
             .alpha(if (enabled) 1f else 0.42f)
             .padding(horizontal = 18.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),

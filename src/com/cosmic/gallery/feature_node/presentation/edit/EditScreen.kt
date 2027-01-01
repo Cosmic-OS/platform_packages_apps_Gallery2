@@ -13,11 +13,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -237,8 +239,9 @@ private fun LightTools(viewModel: EditViewModel) {
     }
     Tools {
         Light.entries.forEach { one ->
+            val touch = remember { MutableInteractionSource() }
             Column(
-                Modifier.width(76.dp).pane(20.dp, if (one == light) GlassKind.CHOSEN else GlassKind.CHIP, if (one == light) LocalLook.current.accent else null).clip(RoundedCornerShape(20.dp)).selectable(one == light, role = Role.Tab) { light = one }.padding(vertical = 10.dp, horizontal = 4.dp),
+                Modifier.width(76.dp).pane(20.dp, if (one == light) GlassKind.CHOSEN else GlassKind.CHIP, if (one == light) LocalLook.current.accent else null, touch).clip(RoundedCornerShape(20.dp)).selectable(one == light, touch, LocalIndication.current, role = Role.Tab) { light = one }.padding(vertical = 10.dp, horizontal = 4.dp),
                 Arrangement.spacedBy(5.dp),
                 Alignment.CenterHorizontally,
             ) {

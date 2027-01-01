@@ -6,8 +6,11 @@
 package com.cosmic.gallery.ui.glass
 
 import androidx.annotation.OptIn
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -64,11 +67,11 @@ fun Modifier.behindGlass(moving: () -> Unit = {}): Modifier {
     return keepFor(page, LocalView.current, LocalLook.current.sky, moving = moving)
 }
 
-/** A pane of the theme's glass, or of a [colour]. */
+/** A pane of the theme's glass, or of a [colour]. It gives way under a finger if it is told of its [touch]. */
 @Composable
-fun Modifier.pane(corner: Dp = 26.dp, kind: GlassKind = GlassKind.CARD, colour: Color? = null): Modifier {
+fun Modifier.pane(corner: Dp = 26.dp, kind: GlassKind = GlassKind.CARD, colour: Color? = null, touch: InteractionSource? = null): Modifier {
     val look = LocalLook.current
-    return glass(corner, colour ?: look.tint, kind, look.theme.glass)
+    return glass(corner, colour ?: look.tint, kind, look.theme.glass, touch = touch)
 }
 
 /** Everything in here floats above the page, and shows it through its glass. */
@@ -102,12 +105,13 @@ fun GlassCard(
 @Composable
 fun GlassButton(icon: ImageVector, says: String?, modifier: Modifier = Modifier, size: Dp = 44.dp, enabled: Boolean = true, chosen: Boolean = false, onClick: () -> Unit) = OnGlass {
     val look = LocalLook.current
+    val touch = remember { MutableInteractionSource() }
     Box(
         modifier
             .size(size)
-            .pane(size / 2, if (chosen) GlassKind.CHOSEN else GlassKind.CHIP, if (chosen) look.accent else null)
+            .pane(size / 2, if (chosen) GlassKind.CHOSEN else GlassKind.CHIP, if (chosen) look.accent else null, touch)
             .clip(RoundedCornerShape(size / 2))
-            .clickable(enabled, role = Role.Button, onClick = onClick)
+            .clickable(touch, LocalIndication.current, enabled, role = Role.Button, onClick = onClick)
             .alpha(if (enabled) 1f else 0.4f),
         contentAlignment = Alignment.Center,
     ) {

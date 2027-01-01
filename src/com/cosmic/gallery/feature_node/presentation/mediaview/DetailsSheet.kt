@@ -6,8 +6,10 @@
 
 package com.cosmic.gallery.feature_node.presentation.mediaview
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -175,8 +177,8 @@ private fun measures(media: Media, told: MediaMetadata?): String {
 }
 
 @Composable
-private fun Tile(icon: ImageVector, name: Int, onClick: () -> Unit) = Column(
-    Modifier.width(84.dp).pane(22.dp, GlassKind.CHIP).clip(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 6.dp, vertical = 13.dp),
+private fun Tile(icon: ImageVector, name: Int, touch: MutableInteractionSource = remember { MutableInteractionSource() }, onClick: () -> Unit) = Column(
+    Modifier.width(84.dp).pane(22.dp, GlassKind.CHIP, touch = touch).clip(RoundedCornerShape(22.dp)).clickable(touch, LocalIndication.current, role = Role.Button, onClick = onClick).padding(horizontal = 6.dp, vertical = 13.dp),
     Arrangement.spacedBy(7.dp),
     Alignment.CenterHorizontally,
 ) {
