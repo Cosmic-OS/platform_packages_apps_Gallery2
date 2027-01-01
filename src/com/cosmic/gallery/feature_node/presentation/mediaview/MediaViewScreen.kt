@@ -13,6 +13,7 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -159,13 +160,20 @@ fun MediaViewScreen(
     var isZoomed by remember(media.id) { mutableStateOf(false) }
     val density = LocalDensity.current
     val far = with(density) { 110.dp.toPx() }
+    // Reads whatever moves the photo that is seen.
+    var moving by remember { mutableStateOf<() -> Any?>({ null }) }
+    // Alone on the screen, a photo stands on black.
+    val glow = animateFloatAsState(if (isBare) 0f else 1f, label = "glow")
 
     OnPhoto {
         Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .behindGlass { pager.currentPageOffsetFraction + pull.value }
+                    .behindGlass {
+                        pager.currentPageOffsetFraction + pull.value + glow.value
+                        moving()
+                    }
                     .drawBehind { drawRect(Color.Black, alpha = 1 - (pull.value / (far * 5)).coerceIn(0f, 0.7f)) }
                     .pointerInput(isZoomed, media.id) {
                         if (isZoomed) return@pointerInput
@@ -188,19 +196,22 @@ fun MediaViewScreen(
                     val shown = pages.getOrNull(index)?.let(::seen) ?: return@HorizontalPager
                     val isHere = index == pager.settledPage
                     val place = if (sharedTransitionScope != null && animatedContentScope != null) Modifier.shared(shown.idLessKey, sharedTransitionScope, animatedContentScope, index == pager.currentPage) else Modifier
-                    Box(
-                        Modifier.fillMaxSize().graphicsLayer {
-                            if (index != pager.currentPage) return@graphicsLayer
-                            translationY = pull.value
-                            val small = 1 - (pull.value / (far * 8)).coerceIn(0f, 0.3f)
-                            scaleX = small
-                            scaleY = small
-                        },
-                    ) {
-                        if (shown.isVideo) VideoView(shown, isHere, !isBare, place, onPlayer = { player = it }) { isBare = it }
-                        else {
-                            PhotoView(shown, place, onZoom = { if (index == pager.currentPage) isZoomed = it }) { isBare = !isBare }
-                            if (isHere) clip?.let { if (isPlayingClip) ClipView(shown, it) }
+                    Box(Modifier.fillMaxSize()) {
+                        Surroundings(shown, Modifier.graphicsLayer { alpha = glow.value * if (index == pager.currentPage) 1 - (pull.value / far).coerceIn(0f, 1f) else 1f })
+                        Box(
+                            Modifier.fillMaxSize().graphicsLayer {
+                                if (index != pager.currentPage) return@graphicsLayer
+                                translationY = pull.value
+                                val small = 1 - (pull.value / (far * 8)).coerceIn(0f, 0.3f)
+                                scaleX = small
+                                scaleY = small
+                            },
+                        ) {
+                            if (shown.isVideo) VideoView(shown, isHere, !isBare, place, onPlayer = { player = it }) { isBare = it }
+                            else {
+                                PhotoView(shown, isHere, place, onMoving = { moving = it }, onZoom = { if (index == pager.currentPage) isZoomed = it }) { isBare = !isBare }
+                                if (isHere) clip?.let { if (isPlayingClip) ClipView(shown, it) }
+                            }
                         }
                     }
                 }

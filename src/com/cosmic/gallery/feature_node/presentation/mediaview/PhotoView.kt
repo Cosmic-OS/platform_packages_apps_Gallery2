@@ -30,10 +30,19 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.bumptech.glide.Glide
+import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
+import com.bumptech.glide.integration.compose.GlideImage
 import com.cosmic.gallery.feature_node.domain.model.Media
 import com.cosmic.gallery.feature_node.domain.util.Clip
 import com.cosmic.gallery.feature_node.domain.util.getUri
@@ -56,12 +65,15 @@ private data class VaultImages(private val vault: Vault) : GlideSubsamplingImage
 
 @OptIn(com.github.panpf.zoomimage.compose.glide.ExperimentalGlideComposeApi::class)
 @Composable
-fun PhotoView(media: Media, modifier: Modifier = Modifier, onZoom: (Boolean) -> Unit, onTap: () -> Unit) {
+fun PhotoView(media: Media, isHere: Boolean, modifier: Modifier = Modifier, onMoving: (() -> Any?) -> Unit, onZoom: (Boolean) -> Unit, onTap: () -> Unit) {
     val context = LocalContext.current
     val zoom = rememberGlideZoomState(remember { persistentListOf(VaultImages(Vault.of(context))) })
     val isZoomed by remember(zoom) { derivedStateOf { zoom.zoomable.transform.scaleX > zoom.zoomable.minScale * 1.02f } }
     val tell by rememberUpdatedState(onZoom)
     LaunchedEffect(isZoomed) { tell(isZoomed) }
+    // Glass before the photo has to know when it is there, moves, or becomes sharper.
+    val move by rememberUpdatedState(onMoving)
+    LaunchedEffect(isHere, zoom) { if (isHere) move { Triple(zoom.zoomable.transform, zoom.zoomable.contentSize, zoom.subsampling.foregroundTiles) } }
     GlideZoomAsyncImage(
         model = media.getUri(),
         contentDescription = media.label,
@@ -71,6 +83,20 @@ fun PhotoView(media: Media, modifier: Modifier = Modifier, onZoom: (Boolean) -> 
         onTap = { onTap() },
     ) { it.signature(GlideInvalidation.signature(media)).thumbnail(it.clone().sizeMultiplier(0.15f).signature(GlideInvalidation.signature(media))) }
 }
+
+/** What is around a photo that doesn't fill the screen: its own colours, far out of focus. Glass has something to show there too. */
+@OptIn(ExperimentalGlideComposeApi::class)
+@Composable
+fun Surroundings(media: Media, modifier: Modifier = Modifier) = GlideImage(
+    media.getUri(),
+    null,
+    modifier.fillMaxSize().clipToBounds().blur(44.dp, BlurredEdgeTreatment.Rectangle).drawWithContent {
+        drawContent()
+        // The photo stays the brightest thing on the page, and text over it can be read.
+        drawRect(Color.Black, alpha = 0.5f)
+    },
+    contentScale = ContentScale.Crop,
+) { it.override(96).centerCrop().signature(GlideInvalidation.signature(media)) }
 
 /** Plays the moment around a photo over it, again and again, without its sound. */
 @Composable
