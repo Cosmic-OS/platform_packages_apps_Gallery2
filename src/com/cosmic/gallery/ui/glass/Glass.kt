@@ -30,7 +30,12 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,17 +58,30 @@ import com.cosmic.gallery.ui.theme.OnGlass
 /** The page as it is seen through what floats above it, such as bars and sheets. */
 val LocalPage = staticCompositionLocalOf<Backdrop?> { null }
 
+/** The pages that are there now, the newest last. While one turns into another there are two. */
+private val LocalPages = staticCompositionLocalOf<SnapshotStateList<Any>?> { null }
+
 /** Holds the pages of an activity and what floats above them. */
 @Composable
 fun Pages(content: @Composable () -> Unit) {
     val page = remember { Backdrop() }
-    CompositionLocalProvider(LocalPage provides page, content = content)
+    val pages = remember { mutableStateListOf<Any>() }
+    CompositionLocalProvider(LocalPage provides page, LocalPages provides pages, content = content)
 }
 
 /** What this draws is seen through the glass that floats above it. [moving] reads whatever moves it, such as how far it is scrolled. */
 @Composable
 fun Modifier.behindGlass(moving: () -> Unit = {}): Modifier {
     val page = LocalPage.current ?: return this
+    val pages = LocalPages.current ?: return this
+    val me = remember { Any() }
+    DisposableEffect(pages) {
+        pages += me
+        onDispose { pages -= me }
+    }
+    // There is one picture for the glass. If a page that leaves kept itself there too, each would show the other.
+    val isNewest by remember(pages) { derivedStateOf { pages.lastOrNull().let { it == null || it === me } } }
+    if (!isNewest) return this
     return keepFor(page, LocalView.current, LocalLook.current.sky, moving = moving)
 }
 

@@ -15,6 +15,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -162,8 +163,10 @@ fun MediaViewScreen(
     val far = with(density) { 110.dp.toPx() }
     // Reads whatever moves the photo that is seen.
     var moving by remember { mutableStateOf<() -> Any?>({ null }) }
-    // Alone on the screen, a photo stands on black.
-    val glow = animateFloatAsState(if (isBare) 0f else 1f, label = "glow")
+    // Alone on the screen, a photo stands on black. Its colours come up round it while it opens.
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { isOpen = true }
+    val glow = animateFloatAsState(if (isBare || !isOpen) 0f else 1f, tween(360), label = "glow")
 
     OnPhoto {
         Box(Modifier.fillMaxSize()) {
