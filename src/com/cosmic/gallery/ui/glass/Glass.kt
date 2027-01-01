@@ -61,7 +61,7 @@ fun Pages(content: @Composable () -> Unit) {
 @Composable
 fun Modifier.behindGlass(moving: () -> Unit = {}): Modifier {
     val page = LocalPage.current ?: return this
-    return keepFor(page, LocalView.current, LocalLook.current.sky, moving)
+    return keepFor(page, LocalView.current, LocalLook.current.sky, moving = moving)
 }
 
 /** A pane of the theme's glass, or of a [colour]. */
